@@ -34,6 +34,10 @@ service MaxFallRangeService {
 
   // 指定された境界ボックス内に含まれる最大落下範囲を検索する。
   rpc SearchMaxFallRanges(SearchMaxFallRangesRequest) returns (SearchMaxFallRangesResponse);
+
+  // 最大落下範囲の 1 本の断面に沿って、落下空間（飛行経路計画可能空間を置いても、機体カテゴリの落下範囲が
+  // 最大落下範囲からはみ出さない空間）の高さの上限を返す。何も保存しない。
+  rpc EstimateFallSpaceCrossSection(EstimateFallSpaceCrossSectionRequest) returns (EstimateFallSpaceCrossSectionResponse);
 }
 
 // ==========================================
@@ -118,4 +122,106 @@ message SearchMaxFallRangesResponse {
   repeated MaxFallRange max_fall_ranges = 1;
   // 次のページを取得するためのトークン。
   string next_page_token = 2;
+}
+
+// EstimateFallSpaceCrossSectionメソッドのリクエストメッセージ。
+message EstimateFallSpaceCrossSectionRequest {
+  // 断面を切る最大落下範囲のリソース名。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "uasl-designer/MaxFallRange"
+  ];
+  // 落下範囲を求める機体カテゴリ。
+  VehicleCategory vehicle_category = 2 [(google.api.field_behavior) = REQUIRED];
+  // 断面を切る線の決め方。
+  oneof cross_section_line {
+    // WP を通り、経路に垂直な線で切る。
+    CrossSectionAcrossRoute across_route = 3;
+    // 2 つの点を通る直線で切る。
+    CrossSectionThroughPoints through_points = 4;
+  }
+  // 断面に沿った点の置き方。省くと 5 メートルの間隔。
+  // 台形で返すときは、内部の計算にだけ使う。
+  oneof point_placement {
+    // 点の間隔（メートル）。0 は 5 メートル。
+    double point_spacing = 5;
+    // 断面の分割数。点の数は分割数 + 1。
+    int32 division_count = 7;
+  }
+  // 落下空間を返す形。省くと点の列。
+  FallSpaceShape shape = 6;
+}
+
+// EstimateFallSpaceCrossSectionメソッドのレスポンスメッセージ。
+message EstimateFallSpaceCrossSectionResponse {
+  // 断面に沿った点。始点から終点の順。台形で返すときは空。
+  repeated FallSpaceCrossSectionPoint points = 1;
+  // 落下空間の台形。台形で返すときだけ値を持つ。
+  FallSpaceTrapezoid trapezoid = 3;
+  // 断面の両端の外縁の点。始点、終点の順。高度は地表の標高（MSL）。
+  repeated Position3D endpoints = 2;
+}
+
+// ==========================================
+// Sub-messages
+// ==========================================
+
+// WP を通り、経路に垂直な線で切る断面。
+// 経路の向きは前後の WP から決める（前後とも渡すと、前後の向きの二等分）。
+// 断面の両端（最大落下範囲の外縁の上の 2 点）のうち、経路の進む向きに見て左にある方を始点とする。
+message CrossSectionAcrossRoute {
+  // 断面を切る WP。
+  Position2D waypoint = 1 [(google.api.field_behavior) = REQUIRED];
+  // 経路で 1 つ前の WP。始点では省く。
+  Position2D previous_waypoint = 2;
+  // 経路で 1 つ後の WP。終点では省く。
+  Position2D next_waypoint = 3;
+}
+
+// 2 つの点を通る直線で切る断面。
+message CrossSectionThroughPoints {
+  // 1 つ目の点（始点の側）。
+  Position2D first_point = 1 [(google.api.field_behavior) = REQUIRED];
+  // 2 つ目の点（終点の側）。
+  Position2D second_point = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// 断面の上の 1 点での、落下空間の高さの上限。
+message FallSpaceCrossSectionPoint {
+  // 点の位置。
+  Position2D position = 1;
+  // 始点からの距離（メートル）。
+  double distance_from_start = 2;
+  // 高さの上限（メートル、MSL）。値の無い点には置けない。
+  optional double altitude_upper = 3;
+  // 地表の標高（メートル、MSL）。分からない点は値を持たない。
+  optional double ground_elevation = 4;
+}
+
+// 落下空間を、断面の上の台形で表したもの。
+message FallSpaceTrapezoid {
+  // 台形の 4 つの頂点。始点側の下、終点側の下、終点側の上、始点側の上の順。
+  repeated FallSpaceTrapezoidPoint points = 1;
+}
+
+// 落下空間の台形の頂点。
+message FallSpaceTrapezoidPoint {
+  // 頂点の位置。高度は MSL。
+  Position3D position = 1;
+  // 始点からの距離（メートル）。
+  double distance_from_start = 2;
+}
+
+// ==========================================
+// Enums
+// ==========================================
+
+// 落下空間を返す形。
+enum FallSpaceShape {
+  // 未指定。FALL_SPACE_SHAPE_POINTS として扱う。
+  FALL_SPACE_SHAPE_UNSPECIFIED = 0;
+  // 断面に沿った点の列（高さの上限と地表の標高）。
+  FALL_SPACE_SHAPE_POINTS = 1;
+  // 台形（4 つの頂点）。
+  FALL_SPACE_SHAPE_TRAPEZOID = 2;
 }
