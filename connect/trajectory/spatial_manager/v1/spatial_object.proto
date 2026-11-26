@@ -1,0 +1,281 @@
+syntax = "proto3";
+
+package Trajectory.SpatialManager.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/spatial_manager/v1;spatial_managerv1";
+
+// ==========================================
+// Resource: SpatialObject
+// ==========================================
+
+// バリア・リスクの空間をまとめて持つもの。データの種類ごとの項目のうち、入れたい種類の項目だけを書く
+// （例: グランドリスクだけなら ground_risk だけを書く）。SpatialObjectService 以外で登録されたもの（制度上の空域など）もある。
+//
+// どの種類も、形と空間 ID のどちらでも、両方でも入力できる。形は、少しでも重なる空間 ID に直して保存し、形そのものは保存しない
+// （元の形は、呼び出す側で持つ）。保存するのは、子がそろった所を親の空間 ID にまとめた後の空間 ID で、
+// 返す空間 ID と spatial_id_count も、まとめた後のもの。
+// 同じ種類の中で空間が重なってもよい。重なった所は、値の大きい方として扱う（バリアは和集合）。
+//
+// 空間 ID は、IPA「4次元時空間情報利活用のための空間IDガイドライン（1.2版）」に従う。
+// https://www.ipa.go.jp/digital/architecture/guidelines/4dspatio-temporal-guideline.html
+// 使えるズームレベルはサーバーが決める。外れると INVALID_ARGUMENT。1 つの SpatialObject の中でズームレベルを混ぜてよい。
+message SpatialObject {
+  option (google.api.resource) = {
+    type: "spatial-manager/SpatialObject"
+    pattern: "spatialObjects/{spatial_object_id}"
+  };
+
+  // リソース名（spatialObjects/{spatial_object_id}）。
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+  // 有効かどうか。作成で省いたら true（有効）とする。
+  optional bool active = 2;
+  // 表示名。
+  string display_name = 3;
+  // 公開範囲。
+  SpatialObjectVisibility visibility = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+  // 制度上の空域であること。制度上の空域のときだけ入り、そのデータは barrier に入る。
+  // 制度上の空域は取得だけができ、この API では作成・更新・削除できない。
+  // 作成・更新の要求に書いても、エラーにせず無視する（update_mask に挙げても無視する）。
+  AirspaceRestriction airspace_restriction = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 通過できない空間（3 次元）。
+  Barrier barrier = 6;
+  // 決まった期間だけ通過できない空間（3 次元）。
+  TemporaryBarrier temporary_barrier = 7;
+  // 飛ぶときのリスクがある空間（3 次元）。
+  AirRisk air_risk = 8;
+  // 上空を飛ぶときのリスクがある地表（2 次元。すべての高度に適用する）。
+  GroundRisk ground_risk = 9;
+}
+
+// 制度上の空域の情報。今は項目を持たず、入っていることで制度上の空域だと分かる。
+message AirspaceRestriction {}
+
+// SpatialObject の公開範囲。PUBLIC はすべての組織から、PRIVATE は所有する組織からだけ使える。
+enum SpatialObjectVisibility {
+  // 未指定。使えない。
+  SPATIAL_OBJECT_VISIBILITY_UNSPECIFIED = 0;
+  // 公開。
+  SPATIAL_OBJECT_VISIBILITY_PUBLIC = 1;
+  // 非公開。
+  SPATIAL_OBJECT_VISIBILITY_PRIVATE = 2;
+}
+
+// データの種類。ListVoxelValues と SpatialMapService で、どの種類の値を読むかを指定する。
+enum SpatialDataKind {
+  // 未指定。使えない。
+  SPATIAL_DATA_KIND_UNSPECIFIED = 0;
+  // 通過できない空間（Barrier）。
+  SPATIAL_DATA_KIND_BARRIER = 1;
+  // 飛ぶときのリスクがある空間（AirRisk）。
+  SPATIAL_DATA_KIND_AIR_RISK = 2;
+  // 上空を飛ぶときのリスクがある地表（GroundRisk）。
+  SPATIAL_DATA_KIND_GROUND_RISK = 3;
+  // 決まった期間だけ通過できない空間（TemporaryBarrier）。
+  SPATIAL_DATA_KIND_TEMPORARY_BARRIER = 4;
+}
+
+// SpatialObject の応答に含める情報量。
+// 空間 ID（spatial_ids・voxel_periods・voxel_values）は、SPATIAL_OBJECT_VIEW_FULL のときだけ含める。
+// 空間 ID の数には作成・更新のときの上限があるので、FULL でもすべての空間 ID を返せる。
+// ページに分けて読みたいときは、ListVoxelValues で種類ごとに読む。
+enum SpatialObjectView {
+  // 未指定。SPATIAL_OBJECT_VIEW_BASIC として扱う。
+  SPATIAL_OBJECT_VIEW_UNSPECIFIED = 0;
+  // 空間 ID を含めない。
+  SPATIAL_OBJECT_VIEW_BASIC = 1;
+  // 空間 ID を含める。
+  SPATIAL_OBJECT_VIEW_FULL = 2;
+}
+
+// ==========================================
+// Data kinds
+// ==========================================
+
+// 通過できない空間。
+message Barrier {
+  // 形。
+  repeated Volume3D volumes = 1 [(google.api.field_behavior) = INPUT_ONLY];
+  // 空間 ID（{z}/{f}/{x}/{y}）。
+  repeated string spatial_ids = 2;
+  // spatial_ids の数（親にまとめた後）。ListSpatialObjects 以外では view に関係なく返す。
+  int64 spatial_id_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// 決まった期間だけ通過できない空間。形と期間の組（Volume4D）か、空間 ID と期間の組（VoxelPeriod）で入力する。
+// 同じ所に複数の期間を持たせるときは、期間の違う組を並べる。ただし今は、同じ SpatialObject の中で同じ所（重なる空間 ID を含む）に
+// 違う期間が掛かるときは INVALID_ARGUMENT とする（この制約は後で外すことがある）。
+// 時間は時空間 ID（{z}/{f}/{x}/{y}_{i}/{t}）にせず、属性（time_start・time_end）で持つ。空間 ID ガイドラインでも、
+// 任意の時刻や期間で管理・検索するときは時間を属性で持つのが適するとされ（3.1.4）、時空間 ID は使うかが任意の拡張仕様である（2.5.1）。
+message TemporaryBarrier {
+  // 形と期間。
+  repeated Volume4D volumes = 1 [(google.api.field_behavior) = INPUT_ONLY];
+  // 空間 ID と期間。形で入れたものは、その形の空間 ID のすべてに、形の期間を付けて返す。
+  repeated VoxelPeriod voxel_periods = 2;
+  // voxel_periods の数（親にまとめた後）。ListSpatialObjects 以外では view に関係なく返す。
+  int64 spatial_id_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// 飛ぶときのリスクがある空間。
+message AirRisk {
+  // 形と値。
+  repeated AirRiskVolume volumes = 1 [(google.api.field_behavior) = INPUT_ONLY];
+  // 空間 ID と値。
+  repeated VoxelValue voxel_values = 2;
+  // voxel_values の数（親にまとめた後）。ListSpatialObjects 以外では view に関係なく返す。
+  int64 spatial_id_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// 上空を飛ぶときのリスクがある地表。
+message GroundRisk {
+  // 形と値。
+  repeated GroundRiskPolygon polygons = 1 [(google.api.field_behavior) = INPUT_ONLY];
+  // 空間 ID と値。
+  repeated VoxelValue voxel_values = 2;
+  // voxel_values の数（親にまとめた後）。ListSpatialObjects 以外では view に関係なく返す。
+  int64 spatial_id_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// エアーリスクの形と値。
+message AirRiskVolume {
+  // 形。
+  Volume3D volume = 1 [(google.api.field_behavior) = REQUIRED];
+  // リスクの値（0 より大きい）。換算せず、形の空間 ID のすべてにこの値を付ける。
+  double value = 2;
+}
+
+// グランドリスクの形と値。
+message GroundRiskPolygon {
+  // 形。
+  Polygon polygon = 1 [(google.api.field_behavior) = REQUIRED];
+  // リスクの値（0 より大きい）。換算せず、形の空間 ID のすべてにこの値を付ける。
+  double value = 2;
+  // 空間 ID のズームレベル。境界の細かさを決める。省くと 23。
+  optional int32 zoom_level = 3;
+}
+
+// ==========================================
+// Shapes
+// ==========================================
+
+// 2 次元の位置（WGS84）。
+message Position2D {
+  // 経度（度単位）。
+  double longitude = 1;
+  // 緯度（度単位）。
+  double latitude = 2;
+}
+
+// 閉じた折れ線。異なる点が 3 つ以上要る（始点を末尾に繰り返してもよい）。
+message LinearRing {
+  // 点。
+  repeated Position2D positions = 1;
+}
+
+// 2 次元のポリゴン。
+// 点が足りない、辺どうしが交わる、空間 ID で表せない緯度を含む、のいずれかなら INVALID_ARGUMENT。
+message Polygon {
+  // 輪。先頭が外周、続きが穴。穴は外周の内側に、互いに重ならないように置く。輪の向きは問わない。
+  repeated LinearRing rings = 1;
+}
+
+// 3 次元の空間。水平の形を、下限から上限までの高さで立ち上げたもの（ASTM F3548 の Volume3D に当たる）。
+// AGL で入れた高さも、海抜で見た位置の空間 ID にする。
+// サーバーが扱える高さの範囲の外は切り取る。重なる所が無ければ INVALID_ARGUMENT。
+message Volume3D {
+  // 水平の形。
+  Polygon outline_polygon = 1 [(google.api.field_behavior) = REQUIRED];
+  // 下限の高度。altitude_upper より下にする。
+  Altitude altitude_lower = 2 [(google.api.field_behavior) = REQUIRED];
+  // 上限の高度。
+  Altitude altitude_upper = 3 [(google.api.field_behavior) = REQUIRED];
+  // AGL の高さを測る地面の取り方。省くと GROUND_REFERENCE_FOLLOW_TERRAIN。下限・上限のどちらも AGL でなければ使わない。
+  GroundReference ground_reference = 4;
+  // 空間 ID のズームレベル。境界の細かさを決める。省くと 23。
+  optional int32 zoom_level = 5;
+}
+
+// 期間を付けた 3 次元の空間（ASTM F3548 の Volume4D に当たる）。
+message Volume4D {
+  // 空間。
+  Volume3D volume = 1 [(google.api.field_behavior) = REQUIRED];
+  // 始まりの日時。time_end より前にする。
+  google.protobuf.Timestamp time_start = 2 [(google.api.field_behavior) = REQUIRED];
+  // 終わりの日時。終わった期間も受ける（消すのは呼び出し元）。
+  google.protobuf.Timestamp time_end = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// 高度。
+message Altitude {
+  // 高度（メートル単位）。
+  double meters = 1;
+  // 高度の基準。省くと ALTITUDE_ATTR_MSL。
+  AltitudeAttr altitude_attr = 2;
+}
+
+// 高度の基準。MSL は海抜高度（標高）、AGL は対地高度。
+// AGL の地面の高さは、サーバーが持つ地形から取る。地形の無い所を含む形は INVALID_ARGUMENT。
+enum AltitudeAttr {
+  // 未指定。ALTITUDE_ATTR_MSL として扱う。
+  ALTITUDE_ATTR_UNSPECIFIED = 0;
+  // 対地高度（AGL）。
+  ALTITUDE_ATTR_AGL = 1;
+  // 海抜高度（MSL）。
+  ALTITUDE_ATTR_MSL = 2;
+}
+
+// AGL の高さを測る地面の取り方。
+// FOLLOW_TERRAIN は、水平の空間 ID ごとに、その位置の地面から測る（地形に沿う。空域などに使う）。
+// HIGHEST_GROUND は、上限を形の中で一番高い地面から一律に測り、下限は地形に沿って測る（屋上が平らな建物などに使う）。
+enum GroundReference {
+  // 未指定。GROUND_REFERENCE_FOLLOW_TERRAIN として扱う。
+  GROUND_REFERENCE_UNSPECIFIED = 0;
+  // 地形に沿って測る。
+  GROUND_REFERENCE_FOLLOW_TERRAIN = 1;
+  // 上限を、形の中で一番高い地面から測る。
+  GROUND_REFERENCE_HIGHEST_GROUND = 2;
+}
+
+// ==========================================
+// Voxels
+// ==========================================
+
+// 1 つの空間 ID とその値。
+message VoxelValue {
+  // 空間 ID（エアーリスクは {z}/{f}/{x}/{y}、グランドリスクは {z}/{x}/{y}）。
+  string spatial_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // リスクの値（0 より大きい）。換算しない。
+  double value = 2;
+}
+
+// 1 つの空間 ID と、通過できない期間。
+message VoxelPeriod {
+  // 空間 ID（{z}/{f}/{x}/{y}）。
+  string spatial_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // 始まりの日時。time_end より前にする。
+  google.protobuf.Timestamp time_start = 2 [(google.api.field_behavior) = REQUIRED];
+  // 終わりの日時。
+  google.protobuf.Timestamp time_end = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// 緯度・経度（WGS84）と高度（平均海面からのメートル）の範囲。
+message Area {
+  // 西端の経度（度）。
+  double min_longitude = 1;
+  // 南端の緯度（度）。
+  double min_latitude = 2;
+  // 東端の経度（度）。
+  double max_longitude = 3;
+  // 北端の緯度（度）。
+  double max_latitude = 4;
+  // 下端の高度（メートル）。省くと下限なし。グランドリスクでは使わない。
+  optional double min_altitude_m = 5;
+  // 上端の高度（メートル）。省くと上限なし。グランドリスクでは使わない。
+  optional double max_altitude_m = 6;
+}

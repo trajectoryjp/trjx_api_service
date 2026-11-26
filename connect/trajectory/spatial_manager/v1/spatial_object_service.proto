@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package Trajectory.SpatialManager.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "trajectory/spatial_manager/v1/spatial_object.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/spatial_manager/v1;spatial_managerv1";
+
+// ==========================================
+// Service Definition
+// ==========================================
+
+// SpatialObject を作成し、保持するサービス。
+// 公開（SPATIAL_OBJECT_VISIBILITY_PUBLIC）の SpatialObject を作成・更新・削除できるのは、この API を提供する組織だけ。
+// ほかの組織の非公開の SpatialObject は、無いものとして扱う（NOT_FOUND）。
+service SpatialObjectService {
+  // SpatialObject を作成する。
+  // 空間 ID の数には上限がある（値はサーバーの設定）。数えるのは、形から直した空間 ID を親にまとめる前の数
+  // （空間 ID で入れたものは、入れた数）で、spatial_id_count とは違う。超えるときは、形の面積とズームレベルから見積もり、
+  // 空間 ID に直す前に INVALID_ARGUMENT を返す（範囲を分けて、別の SpatialObject にしてもらう）。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（どの種類にもデータが無い、空間 ID の数が上限を超える、など）。何も作らない。
+  // - PERMISSION_DENIED: この API を提供する組織以外が、公開の SpatialObject を作成しようとしたとき。
+  // - RESOURCE_EXHAUSTED: 1 回のリクエストの大きさが、サーバーが決める上限を超えるとき。何も作らない。
+  rpc CreateSpatialObject(CreateSpatialObjectRequest) returns (SpatialObject);
+  // SpatialObject を返す。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（name の形が違う、など）。
+  // - NOT_FOUND: 対象の SpatialObject が無いとき（ほかの組織の非公開のものも NOT_FOUND）。
+  rpc GetSpatialObject(GetSpatialObjectRequest) returns (SpatialObject) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // 呼び出し元の組織の非公開の SpatialObject を 1 ページ返す。公開のものは含まない。
+  // 空間 ID と spatial_id_count は含めない。空間 ID は、GetSpatialObject（SPATIAL_OBJECT_VIEW_FULL）か ListVoxelValues で読む。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（page_size が負、page_token が前回の応答のものでない、など）。
+  rpc ListSpatialObjects(ListSpatialObjectsRequest) returns (ListSpatialObjectsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // active・display_name と、種類ごとのデータ（形か空間 ID）を更新する。応答に空間 ID は含めない。
+  // 空間 ID の数の上限は CreateSpatialObject と同じ（形から直した空間 ID を親にまとめる前の数で数え、超えるときは空間 ID に直す前に INVALID_ARGUMENT）。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（更新の後にどの種類にもデータが無くなる、空間 ID の数が上限を超える、など）。
+  //   何も変更しない。
+  // - NOT_FOUND: 対象の SpatialObject が無いとき（ほかの組織の非公開のものも NOT_FOUND）。
+  // - PERMISSION_DENIED: この API を提供する組織以外が、公開の SpatialObject を更新しようとしたとき。
+  //   制度上の空域を更新しようとしたとき。
+  // - RESOURCE_EXHAUSTED: 1 回のリクエストの大きさが、サーバーが決める上限を超えるとき。何も変更しない。
+  rpc UpdateSpatialObject(UpdateSpatialObjectRequest) returns (SpatialObject);
+  // SpatialObject を空間 ID ごと削除する。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（name の形が違う、など）。
+  // - NOT_FOUND: 対象の SpatialObject が無いとき（ほかの組織の非公開のものも NOT_FOUND）。
+  // - PERMISSION_DENIED: この API を提供する組織以外が、公開の SpatialObject を削除しようとしたとき。
+  //   制度上の空域を削除しようとしたとき。
+  rpc DeleteSpatialObject(DeleteSpatialObjectRequest) returns (google.protobuf.Empty);
+  // 複数の SpatialObject を返す。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（name の形が違う、など）。
+  // - NOT_FOUND: names のどれかが無いとき（ほかの組織の非公開のものも NOT_FOUND）。何も返さない。
+  // - RESOURCE_EXHAUSTED: 1 回のリクエストの大きさが、サーバーが決める上限を超えるとき。
+  rpc BatchGetSpatialObjects(BatchGetSpatialObjectsRequest) returns (BatchGetSpatialObjectsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // 1 つの種類の空間 ID を、Z-order（Morton order）の順に 1 ページ返す。
+  // エラー:
+  // - INVALID_ARGUMENT: 要求が仕様から外れるとき（kind が無い、page_size が負、など）。
+  // - NOT_FOUND: parent の SpatialObject が無いとき（ほかの組織の非公開のものも NOT_FOUND）。
+  rpc ListVoxelValues(ListVoxelValuesRequest) returns (ListVoxelValuesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// ==========================================
+// Standard Method Requests
+// ==========================================
+
+// CreateSpatialObject のリクエスト。
+message CreateSpatialObjectRequest {
+  // 作成する SpatialObject。1 つ以上の種類にデータ（形か空間 ID）が要る。name は無視し、サーバーが採番する。
+  SpatialObject spatial_object = 1 [(google.api.field_behavior) = REQUIRED];
+  // true なら、検証と空間 ID への変換だけをして保存しない（AIP-163）。応答とエラーは作成したときと同じ（name は空）。
+  bool validate_only = 2;
+  // 応答に含める情報量。省くと SPATIAL_OBJECT_VIEW_BASIC。
+  SpatialObjectView response_view = 3;
+}
+
+// GetSpatialObject のリクエスト。
+message GetSpatialObjectRequest {
+  // 取得する SpatialObject のリソース名。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "spatial-manager/SpatialObject"
+  ];
+  // 取得する情報量。省くと SPATIAL_OBJECT_VIEW_BASIC。
+  SpatialObjectView view = 2;
+}
+
+// ListSpatialObjects のリクエスト。
+message ListSpatialObjectsRequest {
+  // 1ページあたりの最大取得件数。負の値は INVALID_ARGUMENT。0 は 50 件、1000 を超える値は 1000 件として扱う。
+  // 返す件数が page_size より少ないページや空のページもある。
+  int32 page_size = 1;
+  // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
+  string page_token = 2;
+}
+
+// ListSpatialObjects のレスポンス。
+message ListSpatialObjectsResponse {
+  // SpatialObject。
+  repeated SpatialObject spatial_objects = 1;
+  // 次のページのトークン。最後のページなら空。
+  string next_page_token = 2;
+}
+
+// UpdateSpatialObject のリクエスト。
+message UpdateSpatialObjectRequest {
+  // 更新する SpatialObject。name で対象を指定する。
+  SpatialObject spatial_object = 1 [(google.api.field_behavior) = REQUIRED];
+  // 更新する項目。省くと値が入っている項目、"*" はすべての項目を対象にする（AIP-134）。
+  // 更新できるのは active・display_name・barrier・temporary_barrier・air_risk・ground_risk。
+  // 出力だけの airspace_restriction は、マスクに挙げても（"*" を含む）無視する。
+  // 種類を指定すると、その種類のデータ（形か空間 ID）をすべて置き換え、空にするとその種類のデータを消す。
+  // 置き換えの途中の見え方は約束しない。
+  // 更新の後に、どの種類にもデータが無くなるときは INVALID_ARGUMENT（すべて消すときは DeleteSpatialObject）。
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+// DeleteSpatialObject のリクエスト。
+message DeleteSpatialObjectRequest {
+  // 削除する SpatialObject のリソース名。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "spatial-manager/SpatialObject"
+  ];
+}
+
+// ==========================================
+// Custom Method Requests / Responses
+// ==========================================
+
+// BatchGetSpatialObjects のリクエスト。
+message BatchGetSpatialObjectsRequest {
+  // 取得する SpatialObject のリソース名（上限の個数はサーバーが決める）。
+  repeated string names = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "spatial-manager/SpatialObject"
+  ];
+  // 取得する情報量。省くと SPATIAL_OBJECT_VIEW_BASIC。
+  SpatialObjectView view = 2;
+}
+
+// BatchGetSpatialObjects のレスポンス。
+message BatchGetSpatialObjectsResponse {
+  // SpatialObject（names の順）。
+  repeated SpatialObject spatial_objects = 1;
+}
+
+// ListVoxelValues のリクエスト。
+message ListVoxelValuesRequest {
+  // 空間 ID を取得する SpatialObject のリソース名。
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "spatial-manager/SpatialObject"
+  ];
+  // 取得する種類。
+  SpatialDataKind kind = 2 [(google.api.field_behavior) = REQUIRED];
+  // 取得する範囲。省くと SpatialObject の全体。
+  Area area = 3;
+  // 1ページあたりの最大取得件数。負の値は INVALID_ARGUMENT。0 は 1000 件、10000 を超える値は 10000 件として扱う。
+  // 返す件数が page_size より少ないページや空のページもある。
+  int32 page_size = 4;
+  // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
+  string page_token = 5;
+}
+
+// ListVoxelValues のレスポンス。kind に合う項目だけに入れる。
+message ListVoxelValuesResponse {
+  // 空間 ID と値。kind が SPATIAL_DATA_KIND_AIR_RISK・SPATIAL_DATA_KIND_GROUND_RISK のとき。
+  repeated VoxelValue voxel_values = 1;
+  // 空間 ID。kind が SPATIAL_DATA_KIND_BARRIER のとき。
+  repeated string spatial_ids = 2;
+  // 空間 ID と期間。kind が SPATIAL_DATA_KIND_TEMPORARY_BARRIER のとき。
+  repeated VoxelPeriod voxel_periods = 3;
+  // 次のページのトークン。最後のページなら空。
+  string next_page_token = 4;
+}
