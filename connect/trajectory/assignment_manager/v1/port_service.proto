@@ -30,6 +30,7 @@ service PortService {
 
   // 新しい Port を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION で始まる。
   // 途中で失敗したときは、作りかけのものを残さない。
+  // request_id を付けた要求は、送り直しても Port が 2 つにならない。
   rpc CreatePort(CreatePortRequest) returns (Port);
   // 指定された Port を取得する。
   rpc GetPort(GetPortRequest) returns (Port) {
@@ -88,6 +89,10 @@ service PortService {
 message CreatePortRequest {
   // 作成する Port。
   Port port = 1 [(google.api.field_behavior) = REQUIRED];
+  // 再送を見分けるための ID（UUID）。省略できる。
+  // 同じ request_id の要求をもう一度受けたときは、Port を作らず、最初に作った Port を返す。
+  // 応答を受け取れなかった呼び出し元が、同じ要求を送り直せるようにする。見分ける期間は、実装のときに決める。
+  string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // GetPortメソッドのリクエストメッセージ。

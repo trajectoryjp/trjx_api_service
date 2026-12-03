@@ -75,6 +75,8 @@ message CreateSpotRequest {
   ];
   // 作成する Spot。
   Spot spot = 2 [(google.api.field_behavior) = REQUIRED];
+  // 再送を見分けるための ID（UUID）。省略できる。扱いは CreatePortRequest.request_id と同じ。
+  string request_id = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // GetSpotメソッドのリクエストメッセージ。
