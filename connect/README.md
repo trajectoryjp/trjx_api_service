@@ -19,6 +19,7 @@ go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.0
 ```text
 connect/
 └── trajectory/
+    ├── assignment_manager/v1/ # Assignment Manager
     ├── uasl_designer/v1/   # UASL Designer
     └── <サービス>/v1/
 ```

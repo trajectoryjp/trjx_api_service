@@ -1,0 +1,217 @@
+syntax = "proto3";
+
+package Trajectory.AssignmentManager.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "trajectory/assignment_manager/v1/common.proto";
+import "trajectory/assignment_manager/v1/port.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/assignment_manager/v1;assignment_managerv1";
+
+// ==========================================
+// Service Definition
+// ==========================================
+
+// 離着陸場（Port）の管理を行うサービス。組織はヘッダー x-trjx-organization-id で受ける（無ければ INVALID_ARGUMENT）。
+// - 取得できるのは公開のものと自組織のもの、変更できるのは自組織のものだけ。
+// - NOT_FOUND：対象が無い（ほかの組織の非公開のものを含む）。PERMISSION_DENIED：ほかの組織の公開のものの変更。FAILED_PRECONDITION：いまの状態ではできない操作。
+// - FAILED_PRECONDITION と PERMISSION_DENIED は、status の details に google.rpc.ErrorInfo を 1 つ入れる。reason は ErrorReason（common.proto）の
+//   値の名前から接頭辞 ERROR_REASON_ を除いたもので、各メソッドのコメントの（）の中に書いた。同じ FAILED_PRECONDITION でも、呼ぶ側は reason で理由を分けられる。
+// - Port が使えるかは、status と effective_operational_status の両方が AVAILABLE かで決まる。Port を止めても、配下の Spot の値は書き換えない
+//   （Spot が使えるかの規則は port.proto の Spot）。
+// - SearchPath に持つオブジェクトを消すのは、DecommissionPort と DeletePort だけ。SuspendPort、SetPortOperationalStatus、
+//   SetPortMaintenanceWindows は、SearchPath のオブジェクトを変えない。
+// - 離着陸の申請（ApplyTakeoff・ApplyLanding）で状態を見て断る判定は、有効にしたときから働く。受け付け済みの申請は変えない。
+service PortService {
+  // --- Standard Methods (AIP-131 ~ AIP-135) ---
+
+  // 新しい Port を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION で始まる。
+  // 途中で失敗したときは、作りかけのものを残さない。
+  rpc CreatePort(CreatePortRequest) returns (Port);
+  // 指定された Port を取得する。
+  rpc GetPort(GetPortRequest) returns (Port) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Port のリストを取得する。
+  // bounding_box を指定したときは、運用終了（PORT_LIFECYCLE_STATUS_DECOMMISSIONED）の Port を返さない
+  // （運用終了の Port は SearchPath にオブジェクトを持たないため）。bounding_box を指定しなければ、運用終了の Port も返す。
+  rpc ListPorts(ListPortsRequest) returns (ListPortsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Port の属性を更新する。対象は display_name、description、tag、provider、is_private、is_emergency、address、
+  // valid_start_time、valid_end_time。update_mask で項目を選ぶ。
+  // geometry と状態（status・operational_status・maintenance_windows）は変えられない。状態は専用のメソッドで変える。
+  rpc UpdatePort(UpdatePortRequest) returns (Port);
+  // Port を削除する。配下の Spot も削除する。作り間違いを消すためのもの。
+  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態は FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）、
+  // 配下に整備中でない Spot があるときは FAILED_PRECONDITION（HAS_ACTIVE_SPOTS）。
+  // 使い始めた Port は削除せず、DecommissionPort で運用終了にする。
+  rpc DeletePort(DeletePortRequest) returns (google.protobuf.Empty);
+
+  // --- Custom Methods (AIP-136, AIP-216) ---
+
+  // Port を利用可能にする（整備中・利用不可 → 利用可能）。既に利用可能なら何も変えずに返す。
+  // 運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  rpc ActivatePort(ActivatePortRequest) returns (Port) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Port を利用不可にする（利用可能 → 利用不可）。既に利用不可なら何も変えずに返す。
+  // 整備中・運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  rpc SuspendPort(SuspendPortRequest) returns (Port) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Port を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
+  // 整備中からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION。整備中のものは DeletePort で削除する）。
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（HAS_UPCOMING_APPLICATIONS）。
+  // 運用終了にすると、Port が SearchPath に持つオブジェクトを消す（Spot は SearchPath にオブジェクトを持たない）。
+  // Port と Spot の行は残り、GetPort と、bounding_box を指定しない ListPorts で読める
+  // （SearchPath のオブジェクトが無くても NOT_FOUND にしない）。
+  rpc DecommissionPort(DecommissionPortRequest) returns (Port) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Port の動的状態を変える。値の間の遷移に制約は無い。
+  // status が利用可能でなければ FAILED_PRECONDITION（LIFECYCLE_NOT_AVAILABLE）。
+  rpc SetPortOperationalStatus(SetPortOperationalStatusRequest) returns (Port);
+  // Port の閉塞計画を置き換える。空の並びは、閉塞計画を消す。status と operational_status は変えない。
+  // status が運用終了のときは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。期間が重なるとき、開始が終了より後のときは INVALID_ARGUMENT。
+  rpc SetPortMaintenanceWindows(SetPortMaintenanceWindowsRequest) returns (Port);
+}
+
+// ==========================================
+// Standard Method Requests
+// ==========================================
+
+// CreatePortメソッドのリクエストメッセージ。
+message CreatePortRequest {
+  // 作成する Port。
+  Port port = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// GetPortメソッドのリクエストメッセージ。
+message GetPortRequest {
+  // 取得対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 返す項目。省略時はすべての項目を返す。
+  google.protobuf.FieldMask read_mask = 2;
+}
+
+// ListPortsメソッドのリクエストメッセージ。
+message ListPortsRequest {
+  // 1ページあたりの最大取得件数。負の値は INVALID_ARGUMENT。0 は 50 件、1000 を超える値は 1000 件として扱う。
+  int32 page_size = 1;
+  // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
+  string page_token = 2;
+  // この範囲に原点がある Port だけを返す。運用終了の Port は返さない。
+  BoundingBox bounding_box = 3;
+  // true のとき、呼び出し元の組織のものだけを返す。
+  bool owned_only = 4;
+  // ライフサイクルで絞る。
+  optional PortLifecycleStatus status = 5;
+  // 読んだ時点の動的状態（effective_operational_status）で絞る。
+  optional PortOperationalStatus operational_status = 6;
+  // 緊急着陸用かで絞る。
+  optional bool is_emergency = 7;
+  // 非公開かで絞る。
+  optional bool is_private = 8;
+  // 表示名で絞る（完全一致）。
+  optional string display_name = 9;
+  // ラベルで絞る（完全一致）。
+  optional string tag = 10;
+  // 提供者で絞る（完全一致）。
+  optional string provider = 11;
+  // 返す項目。省略時はすべての項目を返す。
+  google.protobuf.FieldMask read_mask = 12;
+}
+
+// ListPortsメソッドのレスポンスメッセージ。
+message ListPortsResponse {
+  // 取得された Port のリスト。
+  repeated Port ports = 1;
+  // 次のページを取得するためのトークン。
+  string next_page_token = 2;
+}
+
+// UpdatePortメソッドのリクエストメッセージ。
+message UpdatePortRequest {
+  // 更新する Port。
+  Port port = 1 [(google.api.field_behavior) = REQUIRED];
+  // 更新対象のフィールドを指定するマスク。省略時は値が入っているフィールド、"*" は全フィールドを対象にする（AIP-134）。
+  // 出力のみのフィールド、geometry、知らないパスを含むときは INVALID_ARGUMENT。
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+// DeletePortメソッドのリクエストメッセージ。
+message DeletePortRequest {
+  // 削除対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+}
+
+// ==========================================
+// Custom Method Requests
+// ==========================================
+
+// ActivatePortメソッドのリクエストメッセージ。
+message ActivatePortRequest {
+  // 対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// SuspendPortメソッドのリクエストメッセージ。
+message SuspendPortRequest {
+  // 対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// DecommissionPortメソッドのリクエストメッセージ。
+message DecommissionPortRequest {
+  // 対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// SetPortOperationalStatusメソッドのリクエストメッセージ。
+message SetPortOperationalStatusRequest {
+  // 対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 行き先の動的状態。PORT_OPERATIONAL_STATUS_UNSPECIFIED は INVALID_ARGUMENT。
+  PortOperationalStatus operational_status = 2 [(google.api.field_behavior) = REQUIRED];
+  // 理由。
+  string reason = 3;
+}
+
+// SetPortMaintenanceWindowsメソッドのリクエストメッセージ。
+message SetPortMaintenanceWindowsRequest {
+  // 対象のリソース名（ports/{port_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 置き換えた後の閉塞計画。終了した期間（end_time が現在以前）は保存しない。
+  repeated MaintenanceWindow maintenance_windows = 2;
+}

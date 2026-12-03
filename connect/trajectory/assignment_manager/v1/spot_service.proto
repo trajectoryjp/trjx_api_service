@@ -1,0 +1,186 @@
+syntax = "proto3";
+
+package Trajectory.AssignmentManager.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "trajectory/assignment_manager/v1/port.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/assignment_manager/v1;assignment_managerv1";
+
+// ==========================================
+// Service Definition
+// ==========================================
+
+// スポット（Spot）の管理を行うサービス。Spot は Port の子で、見える範囲と変更できる範囲は親の Port に従う。
+// - 呼び出し元の組織は、リクエストのヘッダー x-trjx-organization-id で受ける。ヘッダーが無いときは INVALID_ARGUMENT とする。
+// - エラー（google.rpc.ErrorInfo の reason を含む）と、状態を変えるメソッドの決まりは PortService と同じとする。
+service SpotService {
+  // --- Standard Methods (AIP-131 ~ AIP-135) ---
+
+  // 新しい Spot を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION で始まる。
+  rpc CreateSpot(CreateSpotRequest) returns (Spot);
+  // 指定された Spot を取得する。
+  rpc GetSpot(GetSpotRequest) returns (Spot) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Spot のリストを取得する。
+  rpc ListSpots(ListSpotsRequest) returns (ListSpotsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Spot の属性（display_name、tag、center、radius）を更新する。update_mask で項目を選ぶ。
+  // 状態（status・operational_status）は変えられない。状態は専用のメソッドで変える。
+  rpc UpdateSpot(UpdateSpotRequest) returns (Spot);
+  // Spot を削除する。作り間違いを消すためのもの。
+  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態では FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  // 使い始めた Spot は削除せず、DecommissionSpot で運用終了にする。
+  rpc DeleteSpot(DeleteSpotRequest) returns (google.protobuf.Empty);
+
+  // --- Custom Methods (AIP-136, AIP-216) ---
+
+  // Spot を利用可能にする（整備中・利用不可 → 利用可能）。既に利用可能なら何も変えずに返す。
+  // 運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  rpc ActivateSpot(ActivateSpotRequest) returns (Spot) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Spot を利用不可にする（利用可能 → 利用不可）。既に利用不可なら何も変えずに返す。
+  // 整備中・運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  rpc SuspendSpot(SuspendSpotRequest) returns (Spot) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Spot を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
+  // 整備中からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION。整備中のものは DeleteSpot で削除する）。
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（HAS_UPCOMING_APPLICATIONS）。
+  // Spot は SearchPath にオブジェクトを持たないので、運用終了にしても SearchPath は変わらない。Spot の行は残り、GetSpot・ListSpots で読める。
+  rpc DecommissionSpot(DecommissionSpotRequest) returns (Spot) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Spot の動的状態を変える。値の間の遷移に制約は無い。
+  // status が利用可能でなければ FAILED_PRECONDITION（LIFECYCLE_NOT_AVAILABLE）。
+  rpc SetSpotOperationalStatus(SetSpotOperationalStatusRequest) returns (Spot);
+}
+
+// ==========================================
+// Standard Method Requests
+// ==========================================
+
+// CreateSpotメソッドのリクエストメッセージ。
+message CreateSpotRequest {
+  // 親のリソース名（ports/{port_id}）。
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 作成する Spot。
+  Spot spot = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// GetSpotメソッドのリクエストメッセージ。
+message GetSpotRequest {
+  // 取得対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+  // 返す項目。省略時はすべての項目を返す。
+  google.protobuf.FieldMask read_mask = 2;
+}
+
+// ListSpotsメソッドのリクエストメッセージ。
+message ListSpotsRequest {
+  // 親のリソース名（ports/{port_id}）。ports/- は、見えるすべての Port の Spot を対象にする（AIP-159）。
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Port"
+  ];
+  // 1ページあたりの最大取得件数。負の値は INVALID_ARGUMENT。0 は 50 件、1000 を超える値は 1000 件として扱う。
+  int32 page_size = 2;
+  // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
+  string page_token = 3;
+  // parent が ports/- のとき、この Port の Spot だけを返す。一覧の 1 ページ分の Port の Spot をまとめて取るために使う。
+  repeated string ports = 4 [(google.api.resource_reference).type = "assignment-manager/Port"];
+  // 表示名で絞る（完全一致）。
+  optional string display_name = 5;
+  // ラベルで絞る（完全一致）。
+  optional string tag = 6;
+  // 返す項目。省略時はすべての項目を返す。
+  google.protobuf.FieldMask read_mask = 7;
+}
+
+// ListSpotsメソッドのレスポンスメッセージ。
+message ListSpotsResponse {
+  // 取得された Spot のリスト。
+  repeated Spot spots = 1;
+  // 次のページを取得するためのトークン。
+  string next_page_token = 2;
+}
+
+// UpdateSpotメソッドのリクエストメッセージ。
+message UpdateSpotRequest {
+  // 更新する Spot。
+  Spot spot = 1 [(google.api.field_behavior) = REQUIRED];
+  // 更新対象のフィールドを指定するマスク。省略時は値が入っているフィールド、"*" は全フィールドを対象にする（AIP-134）。
+  // 出力のみのフィールドと、知らないパスを含むときは INVALID_ARGUMENT。
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+// DeleteSpotメソッドのリクエストメッセージ。
+message DeleteSpotRequest {
+  // 削除対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+}
+
+// ==========================================
+// Custom Method Requests
+// ==========================================
+
+// ActivateSpotメソッドのリクエストメッセージ。
+message ActivateSpotRequest {
+  // 対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// SuspendSpotメソッドのリクエストメッセージ。
+message SuspendSpotRequest {
+  // 対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// DecommissionSpotメソッドのリクエストメッセージ。
+message DecommissionSpotRequest {
+  // 対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+  // 理由。
+  string reason = 2;
+}
+
+// SetSpotOperationalStatusメソッドのリクエストメッセージ。
+message SetSpotOperationalStatusRequest {
+  // 対象のリソース名（ports/{port_id}/spots/{spot_id}）。
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "assignment-manager/Spot"
+  ];
+  // 行き先の動的状態。PORT_OPERATIONAL_STATUS_UNSPECIFIED は INVALID_ARGUMENT。
+  PortOperationalStatus operational_status = 2 [(google.api.field_behavior) = REQUIRED];
+  // 理由。
+  string reason = 3;
+}
