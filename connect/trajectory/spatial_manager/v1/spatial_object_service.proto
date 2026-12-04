@@ -16,6 +16,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 
 // SpatialObject を作成し、保持するサービス。
 // 公開（SPATIAL_OBJECT_VISIBILITY_PUBLIC）の SpatialObject を作成・更新・削除できるのは、この API を提供する組織だけ。
+// どの組織かは、サーバーの設定で決める。
 // ほかの組織の非公開の SpatialObject は、無いものとして扱う（NOT_FOUND）。
 service SpatialObjectService {
   // SpatialObject を作成する。
