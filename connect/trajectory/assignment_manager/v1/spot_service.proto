@@ -15,7 +15,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 // ==========================================
 
 // スポット（Spot）の管理を行うサービス。Spot は Port の子で、見える範囲と変更できる範囲は親の Port に従う。
-// - 呼び出し元の組織は、リクエストのヘッダー x-trjx-organization-id で受ける。ヘッダーが無いときは INVALID_ARGUMENT とする。
+// - 呼び出し元の組織は、リクエストのヘッダー x-trjx-organization-id で受ける。ヘッダーが無いときは UNAUTHENTICATED とする。
 // - エラー（google.rpc.ErrorInfo の reason を含む）と、状態を変えるメソッドの決まりは PortService と同じとする。
 service SpotService {
   // --- Standard Methods (AIP-131 ~ AIP-135) ---

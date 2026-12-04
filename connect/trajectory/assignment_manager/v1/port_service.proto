@@ -15,7 +15,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 // Service Definition
 // ==========================================
 
-// 離着陸場（Port）の管理を行うサービス。組織はヘッダー x-trjx-organization-id で受ける（無ければ INVALID_ARGUMENT）。
+// 離着陸場（Port）の管理を行うサービス。組織はヘッダー x-trjx-organization-id で受ける（無ければ UNAUTHENTICATED）。
 // - 取得できるのは公開のものと自組織のもの、変更できるのは自組織のものだけ。
 // - NOT_FOUND：対象が無い（ほかの組織の非公開のものを含む）。PERMISSION_DENIED：ほかの組織の公開のものの変更。FAILED_PRECONDITION：いまの状態ではできない操作。
 // - FAILED_PRECONDITION と PERMISSION_DENIED は、status の details に google.rpc.ErrorInfo を 1 つ入れる。reason は ErrorReason（common.proto）の
