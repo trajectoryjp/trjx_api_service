@@ -37,6 +37,11 @@ service MaxFallRangeService {
 
   // 最大落下範囲の 1 本の断面に沿って、落下空間（飛行経路計画可能空間を置いても、機体カテゴリの落下範囲が
   // 最大落下範囲からはみ出さない空間）の高さの上限を返す。何も保存しない。
+  // 線が最大落下範囲と交わらないときは OUT_OF_RANGE を返す（WP が範囲の外や切り欠きの中にあるとき、
+  // 2 点を通る直線が範囲と交わらないとき、外縁に触れるだけのときを含む）。
+  // 2 点を通る直線が最大落下範囲に出入りするのが 2 回以上のとき（外縁が凹んでいるとき）は INVALID_ARGUMENT を返す。
+  // 台形（shape）で返すとき、断面が台形にならない（置ける範囲が分かれるときなど）なら INVALID_ARGUMENT を返す。
+  // 点の列で返すなら、同じ断面でも返る。
   rpc EstimateFallSpaceCrossSection(EstimateFallSpaceCrossSectionRequest) returns (EstimateFallSpaceCrossSectionResponse);
 }
 
@@ -133,7 +138,7 @@ message EstimateFallSpaceCrossSectionRequest {
   ];
   // 落下範囲を求める機体カテゴリ。
   VehicleCategory vehicle_category = 2 [(google.api.field_behavior) = REQUIRED];
-  // 断面を切る線の決め方。
+  // 断面を切る線の決め方。どちらか 1 つが要る。
   oneof cross_section_line {
     // WP を通り、経路に垂直な線で切る。
     CrossSectionAcrossRoute across_route = 3;
@@ -143,9 +148,9 @@ message EstimateFallSpaceCrossSectionRequest {
   // 断面に沿った点の置き方。省くと 5 メートルの間隔。
   // 台形で返すときは、内部の計算にだけ使う。
   oneof point_placement {
-    // 点の間隔（メートル）。0 は 5 メートル。
+    // 点の間隔（メートル）。0 は 5 メートル。負の値は不可。
     double point_spacing = 5;
-    // 断面の分割数。点の数は分割数 + 1。
+    // 断面の分割数。1 以上で、上限はサーバーが決める。点の数は分割数 + 1。
     int32 division_count = 7;
   }
   // 落下空間を返す形。省くと点の列。
