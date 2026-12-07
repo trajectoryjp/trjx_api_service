@@ -91,6 +91,8 @@ message GetSpotRequest {
 }
 
 // ListSpotsメソッドのリクエストメッセージ。
+// ports は、指定した Port のいずれかに属するものを取り出す（OR）。ports・display_name・tag を複数指定したときは、
+// すべてに当てはまるものを返す（AND）。省略した項目では絞らない。
 message ListSpotsRequest {
   // 親のリソース名（ports/{port_id}）。ports/- は、見えるすべての Port の Spot を対象にする（AIP-159）。
   string parent = 1 [

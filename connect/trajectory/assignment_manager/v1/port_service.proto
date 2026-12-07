@@ -106,6 +106,8 @@ message GetPortRequest {
 }
 
 // ListPortsメソッドのリクエストメッセージ。
+// 絞り込みの項目（bounding_box から provider まで）は、どれも 1 つの値を取る。複数を指定したときは、すべてに当てはまるものを返す（AND）。
+// 省略した項目では絞らない。read_mask は返す項目を選ぶもので、絞り込みの条件ではない。
 message ListPortsRequest {
   // 1ページあたりの最大取得件数。負の値は INVALID_ARGUMENT。0 は 50 件、1000 を超える値は 1000 件として扱う。
   int32 page_size = 1;
