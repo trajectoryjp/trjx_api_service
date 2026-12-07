@@ -4,25 +4,6 @@ package Trajectory.AssignmentManager.v1;
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/assignment_manager/v1;assignment_managerv1";
 
-// AssignmentManager が google.rpc.ErrorInfo の reason に入れる値。domain は "assignment-manager"。
-// FAILED_PRECONDITION と PERMISSION_DENIED のとき、status の details に ErrorInfo を 1 つ入れる。呼ぶ側は message ではなく reason で分ける。
-// reason には、値の名前から接頭辞 ERROR_REASON_ を除いた文字列を入れる（例：INVALID_LIFECYCLE_TRANSITION）。各 RPC のコメントも、除いた名前で書く。
-// どのメッセージの項目にも使わない。reason に入る値の一覧を示すための定義で、値は足すことがある（知らない値は、コードだけで扱う）。
-enum ErrorReason {
-  // 使わない。
-  ERROR_REASON_UNSPECIFIED = 0;
-  // いまのライフサイクル（status）からは、この操作ができない（遷移、削除、閉塞計画の置き換え）。metadata の "status" に、いまの値を入れる。
-  ERROR_REASON_INVALID_LIFECYCLE_TRANSITION = 1;
-  // ライフサイクルが利用可能でないので、動的状態を変えられない。metadata の "status" に、いまの値を入れる。
-  ERROR_REASON_LIFECYCLE_NOT_AVAILABLE = 2;
-  // 配下に整備中でない Spot があるので、Port を削除できない。metadata の "count" に、その数を入れる。
-  ERROR_REASON_HAS_ACTIVE_SPOTS = 3;
-  // これから離着陸に使う申請が残っているので、運用終了にできない。metadata の "count" に、その数を入れる。
-  ERROR_REASON_HAS_UPCOMING_APPLICATIONS = 4;
-  // ほかの組織の公開のものを変えようとした（PERMISSION_DENIED）。
-  ERROR_REASON_NOT_OWNER = 5;
-}
-
 // 3D 空間上の位置。高度は海抜高度（MSL）で表す。
 message Position {
   // 経度（度単位）。

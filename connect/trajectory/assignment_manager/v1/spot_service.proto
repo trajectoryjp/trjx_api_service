@@ -16,7 +16,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 
 // スポット（Spot）の管理を行うサービス。Spot は Port の子で、見える範囲と変更できる範囲は親の Port に従う。
 // - 呼び出し元の組織は、リクエストのヘッダー x-trjx-organization-id で受ける。ヘッダーが無いときは UNAUTHENTICATED とする。
-// - エラー（google.rpc.ErrorInfo の reason を含む）と、状態を変えるメソッドの決まりは PortService と同じとする。
+// - エラーと、状態を変えるメソッドの決まりは PortService と同じとする。
 service SpotService {
   // --- Standard Methods (AIP-131 ~ AIP-135) ---
 
@@ -34,31 +34,31 @@ service SpotService {
   // 状態（status・operational_status）は変えられない。状態は専用のメソッドで変える。
   rpc UpdateSpot(UpdateSpotRequest) returns (Spot);
   // Spot を削除する。作り間違いを消すためのもの。
-  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態では FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態では FAILED_PRECONDITION。
   // 使い始めた Spot は削除せず、DecommissionSpot で運用終了にする。
   rpc DeleteSpot(DeleteSpotRequest) returns (google.protobuf.Empty);
 
   // --- Custom Methods (AIP-136, AIP-216) ---
 
   // Spot を利用可能にする（整備中・利用不可 → 利用可能）。既に利用可能なら何も変えずに返す。
-  // 運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  // 運用終了からは FAILED_PRECONDITION。
   rpc ActivateSpot(ActivateSpotRequest) returns (Spot) {
     option idempotency_level = IDEMPOTENT;
   }
   // Spot を利用不可にする（利用可能 → 利用不可）。既に利用不可なら何も変えずに返す。
-  // 整備中・運用終了からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION）。
+  // 整備中・運用終了からは FAILED_PRECONDITION。
   rpc SuspendSpot(SuspendSpotRequest) returns (Spot) {
     option idempotency_level = IDEMPOTENT;
   }
   // Spot を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
-  // 整備中からは FAILED_PRECONDITION（INVALID_LIFECYCLE_TRANSITION。整備中のものは DeleteSpot で削除する）。
-  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（HAS_UPCOMING_APPLICATIONS）。
+  // 整備中からは FAILED_PRECONDITION（整備中のものは DeleteSpot で削除する）。
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION。
   // Spot は SearchPath にオブジェクトを持たないので、運用終了にしても SearchPath は変わらない。Spot の行は残り、GetSpot・ListSpots で読める。
   rpc DecommissionSpot(DecommissionSpotRequest) returns (Spot) {
     option idempotency_level = IDEMPOTENT;
   }
   // Spot の動的状態を変える。値の間の遷移に制約は無い。
-  // status が利用可能でなければ FAILED_PRECONDITION（LIFECYCLE_NOT_AVAILABLE）。
+  // status が利用可能でなければ FAILED_PRECONDITION。
   rpc SetSpotOperationalStatus(SetSpotOperationalStatusRequest) returns (Spot);
 }
 
