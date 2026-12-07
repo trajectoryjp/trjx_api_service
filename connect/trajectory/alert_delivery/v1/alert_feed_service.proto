@@ -1,0 +1,140 @@
+// 運航アラートを受け取るための API。
+// アラート状態の遷移（AlertTransition）、運航アラートの中身（AlertContent）、対象の機体（Vehicle）は alert.proto にある。
+syntax = "proto3";
+
+package Trajectory.AlertDelivery.v1;
+
+import "google/protobuf/timestamp.proto";
+import "trajectory/alert_delivery/v1/alert.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/alert_delivery/v1;alert_deliveryv1";
+
+// 運航アラートを受信側に渡すサービス。
+service AlertFeedService {
+  // 現在続いている運航アラートの一覧を返す。運航アラートの変化は、Subscribe で受け取る。
+  //
+  // エラー
+  //   UNAVAILABLE  保存先の障害で一覧を返せない。同じ要求をやり直せる
+  rpc ListActiveAlerts(ListActiveAlertsRequest) returns (ListActiveAlertsResponse);
+
+  // 運航アラートの変化をサブスクライブする。アラート状態が遷移するたびに、遷移後の運航アラートが届く。
+  // 最初に subscribed が 1 回届く。それ以降に起きた遷移は、もれなく alert で届く。
+  // 受信側は subscribed を受け取ってから、ListActiveAlerts を呼ぶ。
+  // 同じ変化が 2 度届くことがある。
+  // HTTP/2 でだけ使える。
+  // サブスクリプションがエラーで終わったら、どのコードでも、受信側はサブスクライブし直し、一覧を取り直す。
+  //
+  // エラー
+  //   UNIMPLEMENTED       HTTP/1.1 でサブスクライブした
+  //   RESOURCE_EXHAUSTED  受信側が読むのが遅く、まだ送れていない変化が上限を超えた
+  rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
+
+  // 過去の運航アラートを検索する。
+  //
+  // エラー
+  //   INVALID_ARGUMENT  受け付けない指定。SearchAlertsRequest の各項目の説明にある
+  //   UNAVAILABLE       保存先の障害で調べられない。同じ要求をやり直せる
+  rpc SearchAlerts(SearchAlertsRequest) returns (SearchAlertsResponse);
+}
+
+// 運航アラートの現在の姿。
+message Alert {
+  // 運航アラートの ID。UUID。アラート配信が採番する。
+  string alert_id = 1;
+  // 始まった時刻。発生と判定した時刻。マイクロ秒より細かい部分は切り捨てて返す。
+  google.protobuf.Timestamp started_at = 2;
+  // 最後のアラート状態の遷移。OCCURRED か SEVERITY_CHANGED なら続いていて、RESOLVED か TIMED_OUT なら終わっている。
+  AlertTransition last_transition = 3;
+  // 最後の遷移を判定した時刻。終わっていれば、終わった時刻。マイクロ秒より細かい部分は切り捨てて返す。
+  google.protobuf.Timestamp last_transition_at = 4;
+  // 中身（重大度、何の運航アラートか、最後の測定）。最後の遷移の時点のもの。
+  // 中身の中の時刻（測定の時刻など）は、切り捨てずに返す。
+  AlertContent content = 5;
+}
+
+// ListActiveAlerts の要求。
+message ListActiveAlertsRequest {}
+
+// ListActiveAlerts の応答。
+message ListActiveAlertsResponse {
+  // 現在続いている運航アラート。
+  repeated Alert alert = 1;
+}
+
+// Subscribe の要求。
+message SubscribeRequest {}
+
+// Subscribe のストリームに流れるメッセージ。
+message SubscribeResponse {
+  // ストリームの最初に 1 回だけ届く。
+  // これ以降にアラート状態が遷移すると、そのたびに遷移後の運航アラートが alert で届く
+  message Subscribed {}
+  // subscribed か alert のどちらかが入る。
+  oneof message {
+    // サブスクリプション開始の通知。
+    Subscribed subscribed = 1;
+    // 遷移後の運航アラート。
+    Alert alert = 2;
+  }
+}
+
+// SearchAlerts の要求。
+message SearchAlertsRequest {
+  // 絞り込みに使う、何の運航アラートかの区別。AlertContent の body のどれに当たるかと対応する。
+  enum AlertType {
+    // 未指定。絞り込みには使えない。
+    ALERT_TYPE_UNSPECIFIED = 0;
+    // 飛行計画エリア逸脱。
+    ALERT_TYPE_FLIGHT_PLAN_AREA_DEVIATION = 1;
+    // 対地・対障害物接近。
+    ALERT_TYPE_OBSTACLE_PROXIMITY = 2;
+    // 他機接近。
+    ALERT_TYPE_VEHICLE_PROXIMITY = 3;
+  }
+  // 期間の始まり。この期間に少しでも続いていた運航アラートを返す。
+  // 省くと、始まりの側は限りなしとして扱う。period_end と同じ時刻なら、その一瞬に続いていたものを返す。
+  // period_end より後なら INVALID_ARGUMENT。
+  // 終わった時刻が始まった時刻より前の運航アラートは、始まった時刻の一瞬だけ続いたものとして扱う。
+  google.protobuf.Timestamp period_start = 1;
+  // 期間の終わり。省くと、終わりの側は限りなしとして扱う。
+  google.protobuf.Timestamp period_end = 2;
+  // 空でなければ、どれかが対象の機体に含まれるものに絞る。他機接近は、2 機のどちらを指定しても当たる。
+  // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
+  // 100 個まで指定できる。100 個を超える指定と、種類か識別子の無い機体は INVALID_ARGUMENT。
+  repeated Vehicle vehicle = 3;
+  // 空でなければ、どれかに当たるものに絞る。ALERT_TYPE_UNSPECIFIED と知らない値は INVALID_ARGUMENT。
+  repeated AlertType alert_type = 4;
+  // 1 回に返す件数。0 なら 100 件。上限は 1000 件で、超える値は 1000 件として扱う。負の値は INVALID_ARGUMENT。
+  int32 page_size = 5;
+  // 最初は空。続きを取るときは、前のレスポンスの next_page_token をそのまま渡す。
+  // 続きを取るときは、page_size のほかの項目を最初の要求から変えない。変えると INVALID_ARGUMENT。
+  // 壊れた値も INVALID_ARGUMENT。
+  string page_token = 6;
+}
+
+// SearchAlerts の応答。
+message SearchAlertsResponse {
+  // 運航アラート 1 件と、その遷移の履歴。
+  message Result {
+    // 現在の姿。終わっていれば、終わったときの姿。
+    Alert alert = 1;
+    // アラート状態の遷移のすべて。アラート配信が記録した順。最初の 1 件は発生。
+    // ふつうは起きた順と同じになるが、保証はしない。
+    repeated Transition transition = 2;
+  }
+  // 始まった時刻の順。同じ時刻なら alert_id の順。
+  repeated Result result = 1;
+  // 続きがなければ空。
+  // 続きを取っている間に始まった運航アラートは、2 度は返らない。並びのうえで、すでに返した分より前に入るものは返らない。
+  string next_page_token = 2;
+}
+
+// アラート状態の遷移の 1 件。ある遷移から次の遷移までの間、運航アラートはその遷移後の状態にある。
+message Transition {
+  // どの遷移か。
+  AlertTransition transition = 1;
+  // この遷移を判定した時刻。マイクロ秒より細かい部分は切り捨てて返す。
+  google.protobuf.Timestamp occurred_at = 2;
+  // 遷移後の重大度。RESOLVED と TIMED_OUT では SEVERITY_UNSPECIFIED。
+  Severity severity = 3;
+}
