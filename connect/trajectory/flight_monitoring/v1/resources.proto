@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package Trajectory.FlightMonitoring.v1;
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_monitoring/v1;flight_monitoringv1";
+
+// 機体の監視の開始で渡す予定の型。運行窓口の FlightMonitoringService と、逸脱監視の proto が使う。
+
+// 監視する機体の識別子。テレメトリ統合の VehicleId と同じ値を入れる。
+message VehicleId {
+  // 識別子の種類。
+  oneof id {
+    // 登録記号を発信しているドローンの登録記号。
+    // テレメトリ統合の Uav.registration_id と同じ形式（先頭の「JA.」と空白を除き大文字）。
+    string uav_registration_id = 1;
+
+    // シミュレータ機体の TRJX の機体 ID。テレメトリ統合の SimulatorUav.uav_id と同じ値。
+    string simulator_uav_id = 2;
+  }
+}
+
+// 飛行エリア。水平の範囲だけを表し、高さは持たない。
+message FlightArea {
+  // 飛行エリアの形。
+  oneof shape {
+    // 多角形の場合。
+    Polygon polygon = 1;
+
+    // 円の場合。
+    Circle circle = 2;
+  }
+}
+
+// 多角形。外周だけを表す（穴は表せない）。
+message Polygon {
+  // 頂点。3 点以上。並んだ順に結び、最後の頂点から最初の頂点へ閉じる。
+  // 最初の頂点を末尾に繰り返さない。回る向きは問わない。
+  repeated LatLng vertices = 1;
+}
+
+// 円。
+message Circle {
+  // 中心。
+  LatLng center = 1;
+
+  // 半径（メートル）。0 より大きい値。
+  double radius_m = 2;
+}
+
+// 機体が飛ぶ予定の航路の並び。
+// 航路の最後の区画に入った後は、次の航路の予定の区画に入るまで、航路の逸脱を判定しない。
+message Uasls {
+  // 飛行経路の ID（UUID v7。運行管理BE が採番）。必須。
+  // 航路の逸脱のアラート（アラート配信の UaslDeviation.flight_route_id）に入れる。
+  string flight_route_id = 1;
+
+  // 1 本以上。飛ぶ順に並べる。別の航路へ移るところで分ける。
+  repeated Uasl items = 2;
+}
+
+// 航路 1 本。機体がその航路で飛ぶ予定のスロットと区画。
+message Uasl {
+  // 1 本以上。飛ぶ順に並べる。
+  repeated AssignedUasl assigned_uasls = 1;
+}
+
+// 機体が飛ぶ予定のスロット 1 本と、そのスロットで通る区画。AS の AssignedUASL を ID で指す。
+message AssignedUasl {
+  // AS の AssignedUASL.id
+  int64 assigned_uasl_id = 1;
+
+  // AS の UASLSection.id。1 つ以上。飛ぶ順に並べる。
+  // ここにない区画にいる場合は、同じスロットの区画でも逸脱と判定する。
+  repeated int64 uasl_section_ids = 2;
+}
+
+// 飛行経路。通過地点を順に結んだ線分の列。
+message FlightRoute {
+  // 飛行経路の ID（UUID v7。運行管理BE が採番）。必須。
+  // 飛行経路の逸脱のアラート（アラート配信の FlightRouteDeviation.flight_route_id）に入れる。
+  string flight_route_id = 1;
+
+  // 通過地点。2 点以上。通る順に並べる。
+  repeated Waypoint waypoints = 2;
+}
+
+// 通過地点
+message Waypoint {
+  // 位置。
+  LatLng position = 1;
+
+  // 高度。
+  Altitude altitude = 2;
+}
+
+// 高度と、その基準。
+message Altitude {
+  // 高度（メートル）
+  double value_m = 1;
+
+  // 今は ALTITUDE_REFERENCE_MSL だけを受け付ける。ほかの値は INVALID_ARGUMENT を返す。
+  AltitudeReference reference = 2;
+}
+
+// 高度の基準
+enum AltitudeReference {
+  // 未指定。使わない。
+  ALTITUDE_REFERENCE_UNSPECIFIED = 0;
+
+  // 海抜高度（MSL）
+  ALTITUDE_REFERENCE_MSL = 1;
+}
+
+// 水平の位置。WGS84。
+message LatLng {
+  // 緯度（度）。-90 以上 90 以下
+  double latitude = 1;
+
+  // 経度（度）。-180 以上 180 以下
+  double longitude = 2;
+}
