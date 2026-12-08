@@ -1,10 +1,10 @@
 syntax = "proto3";
 
-package Trajectory.FlightMonitoring.v1;
+package Trajectory.FlightOperationGateway.v1;
 
-import "trajectory/flight_monitoring/v1/resources.proto";
+import "trajectory/flight_operation_gateway/v1/resources.proto";
 
-option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_monitoring/v1;flight_monitoringv1";
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
 
 // 機体の監視を開始・終了する。運行窓口が提供し、運行管理BE が呼ぶ。
 // 判定の結果は返さない。運行管理BE はアラート配信から受け取る。
