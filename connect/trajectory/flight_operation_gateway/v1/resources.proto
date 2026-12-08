@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package Trajectory.FlightMonitoring.v1;
+package Trajectory.FlightOperationGateway.v1;
 
-option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_monitoring/v1;flight_monitoringv1";
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
 
 // 機体の監視の開始で渡す予定の型。運行窓口の FlightMonitoringService と、逸脱監視の proto が使う。
 
