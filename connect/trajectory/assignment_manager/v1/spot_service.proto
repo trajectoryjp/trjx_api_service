@@ -16,7 +16,8 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 
 // スポット（Spot）の管理を行うサービス。Spot は Port の子で、見える範囲と変更できる範囲は親の Port に従う。
 // - 呼び出し元の組織は、リクエストのヘッダー x-trjx-organization-id で受ける。ヘッダーが無いときは UNAUTHENTICATED とする。
-// - エラーと、状態を変えるメソッドの決まりは PortService と同じとする。
+// - エラーと、状態を変えるメソッドの決まりは PortService と同じとする。status の details に ErrorCode（common.proto）を入れるのは
+//   DecommissionSpot だけで、そのコメントの（）の中に error_code の値を書いた。
 service SpotService {
   // --- Standard Methods (AIP-131 ~ AIP-135) ---
 
@@ -51,8 +52,8 @@ service SpotService {
     option idempotency_level = IDEMPOTENT;
   }
   // Spot を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
-  // 整備中からは FAILED_PRECONDITION（整備中のものは DeleteSpot で削除する）。
-  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION。
+  // 整備中からは FAILED_PRECONDITION（4006 ERROR_CODE_VALUE_INVALID_LIFECYCLE。整備中のものは DeleteSpot で削除する）。
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS）。
   // Spot は SearchPath にオブジェクトを持たないので、運用終了にしても SearchPath は変わらない。Spot の行は残り、GetSpot・ListSpots で読める。
   rpc DecommissionSpot(DecommissionSpotRequest) returns (Spot) {
     option idempotency_level = IDEMPOTENT;

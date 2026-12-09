@@ -4,6 +4,28 @@ package Trajectory.AssignmentManager.v1;
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/assignment_manager/v1;assignment_managerv1";
 
+// エラーの詳細。google.rpc.Status の details に入れる（gRPC のエラーの規約 spec306 の ErrorCode と同じ形）。
+// 同じ FAILED_PRECONDITION に理由が 2 つある RPC（DeletePort・DecommissionPort・DecommissionSpot）だけが、details にこれを 1 つ入れる。
+// どの値を返すかは、各 RPC のコメントに書いた。呼ぶ側は message ではなく error_code で理由を分ける。
+// details が無いとき、知らない値のときは、gRPC のステータスコードだけで扱う。
+message ErrorCode {
+  // 理由。
+  ErrorCodeValue error_code = 1;
+}
+
+// ErrorCode に入れる値。番号は AssignmentManager の中で採番する。
+// 番号は変えない。使わなくなった値は消さず、reserved にする。
+enum ErrorCodeValue {
+  // 使わない。
+  ERROR_CODE_VALUE_UNSPECIFIED = 0;
+  // いまのライフサイクル（status）からは、この操作ができない。
+  ERROR_CODE_VALUE_INVALID_LIFECYCLE = 4006;
+  // 配下に整備中でない Spot があるので、Port を削除できない。
+  ERROR_CODE_VALUE_HAS_ACTIVE_SPOTS = 4007;
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているので、運用終了にできない。
+  ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS = 4008;
+}
+
 // 3D 空間上の位置。高度は海抜高度（MSL）で表す。
 message Position {
   // 経度（度単位）。

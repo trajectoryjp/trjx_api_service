@@ -18,7 +18,9 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 // 離着陸場（Port）の管理を行うサービス。組織はヘッダー x-trjx-organization-id で受ける（無ければ UNAUTHENTICATED）。
 // - 取得できるのは公開のものと自組織のもの、変更できるのは自組織のものだけ。
 // - NOT_FOUND：対象が無い（ほかの組織の非公開のものを含む）。PERMISSION_DENIED：ほかの組織の公開のものの変更。FAILED_PRECONDITION：いまの状態ではできない操作。
-// - エラーは gRPC のステータスコードで返す。status の details は使わない。
+// - エラーは gRPC のステータスコードで返す。同じ FAILED_PRECONDITION に理由が 2 つある DeletePort・DecommissionPort は、
+//   status の details に ErrorCode（common.proto）を 1 つ入れる。各メソッドのコメントの（）の中に、error_code の値を書いた。
+//   ほかのメソッドは details を使わない。
 // - Port が使えるかは、status と effective_operational_status の両方が AVAILABLE かで決まる。Port を止めても、配下の Spot の値は書き換えない
 //   （Spot が使えるかの規則は port.proto の Spot）。
 // - SearchPath に持つオブジェクトを消すのは、DecommissionPort と DeletePort だけ。SuspendPort、SetPortOperationalStatus、
@@ -46,8 +48,8 @@ service PortService {
   // geometry と状態（status・operational_status・maintenance_windows）は変えられない。状態は専用のメソッドで変える。
   rpc UpdatePort(UpdatePortRequest) returns (Port);
   // Port を削除する。配下の Spot も削除する。作り間違いを消すためのもの。
-  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態は FAILED_PRECONDITION、
-  // 配下に整備中でない Spot があるときは FAILED_PRECONDITION。
+  // status が PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION のときだけ削除できる。ほかの状態は FAILED_PRECONDITION（4006 ERROR_CODE_VALUE_INVALID_LIFECYCLE）、
+  // 配下に整備中でない Spot があるときは FAILED_PRECONDITION（4007 ERROR_CODE_VALUE_HAS_ACTIVE_SPOTS）。両方に当たるときは 4006。
   // 使い始めた Port は削除せず、DecommissionPort で運用終了にする。
   rpc DeletePort(DeletePortRequest) returns (google.protobuf.Empty);
 
@@ -64,8 +66,8 @@ service PortService {
     option idempotency_level = IDEMPOTENT;
   }
   // Port を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
-  // 整備中からは FAILED_PRECONDITION（整備中のものは DeletePort で削除する）。
-  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION。
+  // 整備中からは FAILED_PRECONDITION（4006 ERROR_CODE_VALUE_INVALID_LIFECYCLE。整備中のものは DeletePort で削除する）。
+  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS）。
   // 運用終了にすると、Port が SearchPath に持つオブジェクトを消す（Spot は SearchPath にオブジェクトを持たない）。
   // Port と Spot の行は残り、GetPort と、bounding_box を指定しない ListPorts で読める
   // （SearchPath のオブジェクトが無くても NOT_FOUND にしない）。
