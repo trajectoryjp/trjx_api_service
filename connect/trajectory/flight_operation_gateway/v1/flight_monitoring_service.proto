@@ -8,8 +8,8 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 
 // 機体の監視を開始・終了する。運行窓口が提供し、運行管理BE が呼ぶ。
 // 判定の結果は返さない。運行管理BE はアラート配信から受け取る。
-// 監視は、テレメトリが 10 秒届かない場合などに、StopMonitoring を呼ばなくても終了する。
-// 終了した監視は自動では再開しない。監視し直すときは、StartMonitoring を呼び直す。
+// 監視は、テレメトリが 10 秒届かない場合などに、NotifyFlightEnded を呼ばなくても終了する。
+// 終了した監視は自動では再開しない。監視し直すときは、NotifyFlightStarted を呼び直す。
 service FlightMonitoringService {
   // 失敗時の status code:
   //   INVALID_ARGUMENT: vehicle_id が未設定、または識別子が空。flight_area が未設定。
@@ -19,18 +19,18 @@ service FlightMonitoringService {
   //   UNAVAILABLE:      監視機能に届かない、または監視機能が AS・SP からデータを取得できない。
   //                     開始できていることがある。同じ依頼を再送してよい
   //   INTERNAL:         上のどれにも当たらない失敗
-  rpc StartMonitoring(StartMonitoringRequest) returns (StartMonitoringResponse);
+  rpc NotifyFlightStarted(NotifyFlightStartedRequest) returns (NotifyFlightStartedResponse);
 
   // 機体の監視を終了する。監視していない機体を指定しても成功を返す。
   //
   // 失敗時の status code:
   //   INVALID_ARGUMENT: vehicle_id が未設定、または識別子が空
   //   UNAVAILABLE:      監視機能に届かない。終了できていることがある。同じ依頼を再送してよい
-  rpc StopMonitoring(StopMonitoringRequest) returns (StopMonitoringResponse);
+  rpc NotifyFlightEnded(NotifyFlightEndedRequest) returns (NotifyFlightEndedResponse);
 }
 
 // flight_area は必須。uasls と flight_route は省略でき、設定した場合だけ監視する。
-message StartMonitoringRequest {
+message NotifyFlightStartedRequest {
   // 監視する機体。1 機につき同時に監視する予定は 1 つ。
   VehicleId vehicle_id = 1;
 
@@ -48,16 +48,16 @@ message StartMonitoringRequest {
   optional FlightRoute flight_route = 5;
 }
 
-// StartMonitoring の応答。
-message StartMonitoringResponse {
+// NotifyFlightStarted の応答。
+message NotifyFlightStartedResponse {
 }
 
-// StopMonitoring の要求。
-message StopMonitoringRequest {
+// NotifyFlightEnded の要求。
+message NotifyFlightEndedRequest {
   // 監視を終了する機体
   VehicleId vehicle_id = 1;
 }
 
-// StopMonitoring の応答。
-message StopMonitoringResponse {
+// NotifyFlightEnded の応答。
+message NotifyFlightEndedResponse {
 }
