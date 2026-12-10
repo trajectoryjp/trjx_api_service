@@ -1,0 +1,178 @@
+// アラート配信の API で使う型。
+syntax = "proto3";
+
+package Trajectory.AlertDelivery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/alert_delivery/v1;alert_deliveryv1";
+
+// アラート状態の遷移。
+enum AlertTransition {
+  // 未指定。
+  ALERT_TRANSITION_UNSPECIFIED = 0;
+  // 発生。
+  ALERT_TRANSITION_OCCURRED = 1;
+  // 重大度の変化（条件に当たったまま、測った値が閾値を跨ぎ、重大度が変わった）。
+  ALERT_TRANSITION_SEVERITY_CHANGED = 2;
+  // 解消（条件に当たらなくなった）。
+  ALERT_TRANSITION_RESOLVED = 3;
+  // タイムアウト（テレメトリが途絶えたまま一定の時間が過ぎ、判定をやめた）。
+  ALERT_TRANSITION_TIMED_OUT = 4;
+}
+
+// 運航アラートの重大度。
+enum Severity {
+  // 未設定。運航アラートが終わった後（解消、タイムアウト後）の重大度は、この値になる。
+  SEVERITY_UNSPECIFIED = 0;
+  // 警告。
+  SEVERITY_WARNING = 1;
+  // 重大。
+  SEVERITY_CRITICAL = 2;
+}
+
+// 運航アラートの対象の機体。同じ機体かどうかは、種類ごとの識別子で比べる。
+message Vehicle {
+  // 機体の種類ごとの型。
+  oneof vehicle {
+    // 登録記号を発信しているドローン。
+    Uav uav = 1;
+    // 登録記号を発信していないドローン。
+    UnregisteredUav unregistered_uav = 2;
+    // 有人機。
+    MannedAircraft manned_aircraft = 3;
+    // シミュレータ機体。
+    SimulatorUav simulator_uav = 4;
+  }
+}
+
+// 登録記号を発信しているドローン。シミュレータ機体は入らない（SimulatorUav）。
+message Uav {
+  // 識別子。無人航空機の登録記号。先頭の「JA.」と空白を除き大文字。
+  string registration_id = 1;
+  // TRJX の機体 ID。TRJX 管理機体なら入る。
+  optional string uav_id = 2;
+}
+
+// 登録記号を発信していないドローン。
+message UnregisteredUav {
+  // 識別子。Remote ID の製造番号（UAS ID type 1）。空白を除き大文字。
+  string serial_number = 1;
+}
+
+// 有人機。
+message MannedAircraft {
+  // 識別子。ICAO 24 bit アドレス、hex 6 桁、大文字。
+  string icao_address = 1;
+}
+
+// シミュレータ機体（SITL、HITL）。実際には飛んでいないので、実機とは別の型にする。
+message SimulatorUav {
+  // 識別子。TRJX の機体 ID。
+  string uav_id = 1;
+  // 登録記号。機体に登録記号があれば入る。識別には使わない。
+  optional string registration_id = 2;
+}
+
+// 検知機能が判定に使ったテレメトリ。
+message Observation {
+  // テレメトリが観測された時刻。
+  google.protobuf.Timestamp observed_at = 1;
+  // 緯度。WGS84、度。
+  double latitude = 2;
+  // 経度。WGS84、度。
+  double longitude = 3;
+  // 高度。m。標高（MSL）。
+  float altitude = 4;
+}
+
+// 運航アラートの中身。遷移後の値が入る。
+message AlertContent {
+  // 重大度。運航アラートが続いている間だけ入る
+  // (解消、タイムアウト後は入らない)
+  Severity severity = 1;
+
+  // アラート種別ごとの型。どれが入っているかがアラート種別を表す。運航アラートが続く間、種別は変わらない。
+  oneof body {
+    // 飛行計画エリア逸脱。
+    FlightPlanAreaDeviation flight_plan_area_deviation = 20;
+    // 対地・対障害物接近。
+    ObstacleProximity obstacle_proximity = 21;
+    // 他機接近。
+    VehicleProximity vehicle_proximity = 22;
+  }
+}
+
+// アラート種別ごとの型は、次の 2 つを持つ。
+//   何の運航アラートか:  機体など。その運航アラートが続く間、変わらない
+//   last_measurement:    検知機能が、その運航アラートについて最後に判定に使った測定。
+//                        発生、重大度の変化、解消では状態を変えた判定のもの、タイムアウトでは途絶える前の最後の判定のものになる
+
+// 飛行計画エリア逸脱。
+message FlightPlanAreaDeviation {
+  // 飛行計画エリア逸脱の測定。
+  message Measurement {
+    // 使ったテレメトリ。
+    Observation observation = 1;
+    // 検知機能が測った時刻。
+    google.protobuf.Timestamp measured_at = 2;
+    // 飛行計画エリアの境界からの距離。外側が正。
+    double distance_from_boundary_m = 3;
+  }
+  // 対象の機体。
+  Vehicle vehicle = 1;
+  // 逸脱した飛行計画エリアの飛行計画の ID。
+  string flight_plan_id = 2;
+  // 最後の測定。
+  Measurement last_measurement = 3;
+}
+
+// 対地・対障害物接近。
+message ObstacleProximity {
+  // 何に接近したか。
+  enum Target {
+    // 未指定。
+    TARGET_UNSPECIFIED = 0;
+    // 地表。
+    TARGET_TERRAIN = 1;
+    // 障害物（建物、送電線、鉄塔など）。
+    TARGET_OBSTACLE = 2;
+  }
+  // 対地・対障害物接近の測定。
+  message Measurement {
+    // 使ったテレメトリ。
+    Observation observation = 1;
+    // 検知機能が測った時刻。
+    google.protobuf.Timestamp measured_at = 2;
+    // 地表か障害物までの距離。
+    double distance_m = 3;
+  }
+  // 対象の機体。
+  Vehicle vehicle = 1;
+  // 何に接近したか。
+  Target target = 2;
+  // 最後の測定。
+  Measurement last_measurement = 3;
+}
+
+// 他機接近。
+message VehicleProximity {
+  // 他機接近の測定。
+  message Measurement {
+    // vehicle_a について使ったテレメトリ。
+    Observation observation_a = 1;
+    // vehicle_b について使ったテレメトリ。
+    Observation observation_b = 2;
+    // 検知機能が測った時刻。
+    google.protobuf.Timestamp measured_at = 3;
+    // 2 機の 3D 距離。
+    double distance_m = 4;
+  }
+  // 対象の機体。同じ 2 機の組は、いつも次の順に並ぶ。
+  //   機体の種類の順（Uav、UnregisteredUav、MannedAircraft、SimulatorUav）。種類が同じなら識別子の昇順
+  Vehicle vehicle_a = 1;
+  // 対象の機体のもう 1 機。並びは vehicle_a の説明のとおり。
+  Vehicle vehicle_b = 2;
+  // 最後の測定。
+  Measurement last_measurement = 3;
+}
