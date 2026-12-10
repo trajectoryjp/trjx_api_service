@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package Trajectory.FlightOperationGateway.v1;
 
+import "trajectory/alert_delivery/v1/alert.proto";
 import "trajectory/flight_operation_gateway/v1/resources.proto";
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
@@ -12,7 +13,8 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 // 終了した監視は自動では再開しない。監視し直すときは、NotifyFlightStarted を呼び直す。
 service FlightMonitoringService {
   // 失敗時の status code:
-  //   INVALID_ARGUMENT: vehicle_id が未設定、または識別子が空。flight_area が未設定。
+  //   INVALID_ARGUMENT: vehicle が未設定、または種類か識別子がない。
+  //                     flight_area・uasls・flight_route が 3 つとも未設定。
   //                     flight_plan_id が空。予定の中身が各 message の条件を満たさない
   //   NOT_FOUND:        assigned_uasl_id のスロットが AS にない、または区画がそのスロットに属さない
   //   FAILED_PRECONDITION: 機体のテレメトリが届いていない。届き始めてから依頼し直す
@@ -24,22 +26,24 @@ service FlightMonitoringService {
   // 機体の監視を終了する。監視していない機体を指定しても成功を返す。
   //
   // 失敗時の status code:
-  //   INVALID_ARGUMENT: vehicle_id が未設定、または識別子が空
+  //   INVALID_ARGUMENT: vehicle が未設定、または種類か識別子がない
   //   UNAVAILABLE:      監視機能に届かない。終了できていることがある。同じ依頼を再送してよい
   rpc NotifyFlightEnded(NotifyFlightEndedRequest) returns (NotifyFlightEndedResponse);
 }
 
-// flight_area は必須。uasls と flight_route は省略でき、設定した場合だけ監視する。
+// flight_area・uasls・flight_route は、どれも省略できる。設定したものだけ監視する。
+// 3 つは別々に判定し、どれか 1 つを逸脱すればアラートを出す。
 message NotifyFlightStartedRequest {
   // 監視する機体。1 機につき同時に監視する予定は 1 つ。
-  VehicleId vehicle_id = 1;
+  // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
+  Trajectory.AlertDelivery.v1.Vehicle vehicle = 1;
 
   // 飛行計画の ID（UUID v7。運行管理BE が採番）。必須。
   // 飛行エリア・航路・飛行経路の逸脱のアラートに入れる。
   string flight_plan_id = 2;
 
-  // 飛行エリア。必須。
-  FlightArea flight_area = 3;
+  // 飛行エリア。省略できる。
+  optional FlightArea flight_area = 3;
 
   // 航路。省略できる。
   optional Uasls uasls = 4;
@@ -55,7 +59,7 @@ message NotifyFlightStartedResponse {
 // NotifyFlightEnded の要求。
 message NotifyFlightEndedRequest {
   // 監視を終了する機体
-  VehicleId vehicle_id = 1;
+  Trajectory.AlertDelivery.v1.Vehicle vehicle = 1;
 }
 
 // NotifyFlightEnded の応答。

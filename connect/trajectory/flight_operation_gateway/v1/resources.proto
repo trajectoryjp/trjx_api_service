@@ -6,19 +6,6 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 
 // 機体の監視の開始で渡す予定の型。運行窓口の FlightMonitoringService と、逸脱監視の proto が使う。
 
-// 監視する機体の識別子。テレメトリ統合の VehicleId と同じ値を入れる。
-message VehicleId {
-  // 識別子の種類。
-  oneof id {
-    // 登録記号を発信しているドローンの登録記号。
-    // テレメトリ統合の Uav.registration_id と同じ形式（先頭の「JA.」と空白を除き大文字）。
-    string uav_registration_id = 1;
-
-    // シミュレータ機体の TRJX の機体 ID。テレメトリ統合の SimulatorUav.uav_id と同じ値。
-    string simulator_uav_id = 2;
-  }
-}
-
 // 飛行エリア。水平の範囲だけを表し、高さは持たない。
 message FlightArea {
   // 飛行エリアの形。
