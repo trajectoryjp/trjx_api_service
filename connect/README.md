@@ -21,6 +21,7 @@ connect/
 └── trajectory/
     ├── uasl_designer/v1/   # UASL Designer
     ├── alert_delivery/v1/  # アラート配信
+    ├── spatial_manager/v1/ # Spatial Manager
     └── <サービス>/v1/
 ```
 
