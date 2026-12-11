@@ -1,0 +1,341 @@
+// 機体の位置・衝突のおそれ・飛行経路からの逸脱・接近を監視する API。
+//
+// イベントを送るタイミング（4 本の RPC で共通）
+//   通知対象:               位置は範囲内の機体、衝突は衝突のおそれがある組、逸脱は逸脱している指定機体、接近は通知距離未満の組
+//   監視開始時:             その時点の通知対象ごとに、現在の状態
+//   位置更新ごと:           更新された機体を含む通知対象の、現在の状態
+//   状態が変わったとき:     位置更新を待たずに、変わった後の状態
+//   通知対象から外れたとき: 解除（OUT_OF_RANGE、CLEARED。逸脱では ON_ROUTE、UNDETERMINED）を 1 回だけ
+// 逸脱だけは、監視開始時に通知対象でなくても、現在の状態（ON_ROUTE、UNDETERMINED）を送る。
+// 状態の enum の 0（UNSPECIFIED）は、イベントの状態として使わない。
+syntax = "proto3";
+
+package Trajectory.FlightPredictor.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_predictor/v1;flight_predictorv1";
+
+// 機体の位置・衝突のおそれ・飛行経路からの逸脱・接近を監視するサービス。
+// どの RPC も、監視条件を 1 回受け取り、イベントをストリームで返す。HTTP/2 でだけ使える。
+service MobilityMonitoringService {
+  // 検索範囲内の機体の位置を、位置更新ごとに通知する。
+  // 機体中心・地点中心・全機体の監視に対応する。
+  rpc MonitorMobilityPositions(MonitorMobilityPositionsRequest) returns (stream MobilityPositionEvent);
+
+  // 検索範囲内で、衝突のおそれがある機体の組を通知する。
+  // 機体中心・地点中心の監視に対応する。
+  rpc MonitorMobilityCollisions(MonitorMobilityCollisionsRequest) returns (stream CollisionEvent);
+
+  // 指定機体が飛行計画の飛行経路から逸脱しているかを、逸脱・経路上・判定不能の 3 つの状態で通知する。
+  rpc MonitorRouteDeviation(MonitorRouteDeviationRequest) returns (stream RouteDeviationEvent);
+
+  // 現在の 3D 距離が通知距離未満の機体の組を、位置更新ごとに通知する。
+  // 機体中心・地点中心・全機体の監視に対応する。
+  // 中心機体の削除では NOT_FOUND で終了し、相手機体の削除では CLEARED を返して継続する。
+  rpc MonitorMobilityProximity(MonitorMobilityProximityRequest) returns (stream ProximityEvent);
+}
+
+// ===== 監視 RPC の共通 message =====
+
+// 緯度・経度。
+message Position2D {
+  // 緯度。度。
+  double latitude = 1;
+  // 経度。度。
+  double longitude = 2;
+}
+
+// 機体の位置と、その位置の時刻。
+message ObservedPosition {
+  // 緯度。度。
+  double latitude = 1;
+  // 経度。度。
+  double longitude = 2;
+  // 要求で指定した高度属性の高度。
+  Altitude altitude = 3;
+  // 送信元がこの位置を受け取った時刻。秒精度。
+  google.protobuf.Timestamp observed_at = 4;
+}
+
+// 高度と、その高度属性。
+message Altitude {
+  // 高度。m、上が正。
+  double value_m = 1;
+  // value_m の高度属性。
+  AltitudeAttribute attribute = 2;
+}
+
+// 高度属性（高度の基準）。
+// 要求で未指定（UNSPECIFIED）の場合は MSL として扱う。
+// 現在は MSL だけに対応し、要求でほかの値を指定すると INVALID_ARGUMENT。
+enum AltitudeAttribute {
+  // 未指定。
+  ALTITUDE_ATTRIBUTE_UNSPECIFIED = 0;
+  // 離陸地点を基準とする相対高度。
+  ALTITUDE_ATTRIBUTE_RELATIVE = 1;
+  // 地表面高度（AGL）。
+  ALTITUDE_ATTRIBUTE_AGL = 2;
+  // 海抜高度（MSL、標高、ジオイドからの高さ）。
+  ALTITUDE_ATTRIBUTE_MSL = 3;
+  // 楕円体高。
+  ALTITUDE_ATTRIBUTE_ELLIPSOID = 4;
+}
+
+// 機体を中心とする監視範囲。
+message MobilityCenter {
+  // 中心機体の ID。どの送信元の形式でも同じ機体として扱う。
+  string mobility_id = 1;
+  // 水平検索半径。m。境界を含む。正の値。
+  double search_radius_m = 2;
+}
+
+// 地点を中心とする監視範囲。
+message FixedPointCenter {
+  // 中心の地点。
+  Position2D position = 1;
+  // 水平検索半径。m。境界を含む。正の値。
+  double search_radius_m = 2;
+}
+
+// 機体の情報。
+message Mobility {
+  // 属性機体 ID。FP が最初に受け取った送信元の ID を返す。
+  // 別の送信元から別の形式の ID で届いても、機体の削除・期限切れまで変えない。
+  string mobility_id = 1;
+  // 判定に使った位置。通知対象から外れた場合は、最後に受け取った位置。
+  ObservedPosition position = 2;
+  // 機体種別。送信元が種別を指定しない機体は MOBILITY_TYPE_UAV。
+  MobilityType type = 3;
+  // 機首方位。度、北が 0 で時計回り、[0, 360)。
+  double heading_deg = 4;
+  // COG（Course Over Ground、対地方位）。度、北が 0 で時計回り、[0, 360)。
+  // 算出できない場合は未設定。
+  optional double cog_deg = 5;
+  // 速さ。m/s。算出できない場合は未設定。
+  optional double speed_mps = 6;
+  // 速度ベクトル。算出できない場合は未設定。
+  Velocity velocity = 7;
+}
+
+// 速度ベクトル。北・東・下方向の速度。m/s。
+// 北・東は、最新の位置での向き。
+message Velocity {
+  // 北方向の速度。m/s。
+  double north_mps = 1;
+  // 東方向の速度。m/s。
+  double east_mps = 2;
+  // 下方向の速度。m/s。上昇中は負。
+  double down_mps = 3;
+}
+
+// 機体種別。値の名前と番号は、type/resource.proto の MobilityType と同じ。
+enum MobilityType {
+  // 未設定。
+  MOBILITY_TYPE_UNSPECIFIED = 0;
+  // 車。
+  MOBILITY_TYPE_CAR = 2;
+  // 船。
+  MOBILITY_TYPE_SHIP = 3;
+  // 航空機。
+  MOBILITY_TYPE_AIRPLANE = 4;
+  // ヘリコプター。
+  MOBILITY_TYPE_HELICOPTER = 5;
+  // マーカー。
+  MOBILITY_TYPE_MARKER = 6;
+  // エア・モビリティ（UAM）。
+  MOBILITY_TYPE_URBAN_AIR_MOBILITY = 7;
+  // 電車。
+  MOBILITY_TYPE_TRAIN = 8;
+  // UAV。
+  MOBILITY_TYPE_UAV = 9;
+  // 人間。
+  MOBILITY_TYPE_MAN = 10;
+  // 無人車両。
+  MOBILITY_TYPE_UNMANNED_VEHICLE = 11;
+}
+
+// 2 機の組。
+message MobilityPair {
+  // 機体中心: 中心機体。
+  // 地点中心・全機体: 属性機体 ID を文字列として比較して小さい側。
+  Mobility mobility_a = 1;
+  // 機体中心: 相手機体。
+  // 地点中心・全機体: 属性機体 ID が大きい側。
+  Mobility mobility_b = 2;
+  // mobility_a と mobility_b の 3D 距離。m。
+  double distance_m = 3;
+}
+
+// ===== MonitorMobilityPositions =====
+
+// MonitorMobilityPositions の要求。
+message MonitorMobilityPositionsRequest {
+  // 監視範囲。未指定は INVALID_ARGUMENT。
+  oneof target {
+    // 機体中心。
+    MobilityCenter mobility_center = 1;
+    // 地点中心。
+    FixedPointCenter fixed_point_center = 2;
+    // 全機体。
+    google.protobuf.Empty all_mobilities = 3;
+  }
+  // 応答で返す高度の高度属性。
+  AltitudeAttribute altitude_attribute = 4;
+}
+
+// 機体の位置のイベント。
+// 機体中心では、中心機体自身のイベントも含む。全機体では、位置を持つすべての機体が対象。
+message MobilityPositionEvent {
+  // サーバーがこのイベントの状態を判定した時刻。
+  google.protobuf.Timestamp occurred_at = 1;
+  // 対象の機体。
+  Mobility mobility = 2;
+  // 状態。
+  MobilityPositionState state = 3;
+}
+
+// 機体の位置の状態。
+enum MobilityPositionState {
+  // 未指定。
+  MOBILITY_POSITION_STATE_UNSPECIFIED = 0;
+  // 検索範囲内。監視開始時と位置更新ごとに返す。
+  MOBILITY_POSITION_STATE_IN_RANGE = 1;
+  // 範囲外への移動、または機体削除で通知対象から外れた。
+  MOBILITY_POSITION_STATE_OUT_OF_RANGE = 2;
+}
+
+// ===== MonitorMobilityCollisions =====
+
+// MonitorMobilityCollisions の要求。
+message MonitorMobilityCollisionsRequest {
+  // 監視範囲。未指定は INVALID_ARGUMENT。
+  oneof target {
+    // 機体中心。
+    MobilityCenter mobility_center = 1;
+    // 地点中心。
+    FixedPointCenter fixed_point_center = 2;
+  }
+  // 応答で返す高度の高度属性。
+  AltitudeAttribute altitude_attribute = 3;
+}
+
+// 衝突のおそれのイベント。
+message CollisionEvent {
+  // サーバーがこのイベントの状態を判定した時刻。
+  google.protobuf.Timestamp occurred_at = 1;
+  // 対象の 2 機。
+  MobilityPair pair = 2;
+  // 状態。
+  CollisionState state = 3;
+}
+
+// 衝突のおそれの状態。
+enum CollisionState {
+  // 未指定。
+  COLLISION_STATE_UNSPECIFIED = 0;
+  // 衝突のおそれがある。
+  // 飛行計画の飛行経路から予測して、2 機が同じ時間帯に同じ場所を飛ぶ。
+  // 飛行計画を持たない機体は、送信元から最後に受け取った空間 ID で判定する。
+  // 空間 ID を受け取っていない機体は判定の対象外。
+  // 地点中心では、A→B・B→A のどちらかで検知していれば ACTIVE。
+  // 監視開始時と、組のどちらかの機体の位置更新ごとに返す。
+  COLLISION_STATE_ACTIVE = 1;
+  // 検知の解除（両方向）、範囲外への移動、または機体削除による対象からの除外。
+  // ACTIVE を送った組だけに送る。
+  COLLISION_STATE_CLEARED = 2;
+}
+
+// ===== MonitorRouteDeviation =====
+
+// MonitorRouteDeviation の要求。
+message MonitorRouteDeviationRequest {
+  // 機体 ID。どの送信元の形式でも同じ機体として扱う。空文字は INVALID_ARGUMENT。
+  // 機体の削除・期限切れで NOT_FOUND を返して終了する。
+  string mobility_id = 1;
+  // 応答で返す高度の高度属性。
+  AltitudeAttribute altitude_attribute = 2;
+}
+
+// 飛行経路からの逸脱のイベント。
+message RouteDeviationEvent {
+  // サーバーがこのイベントの状態を判定した時刻。
+  google.protobuf.Timestamp occurred_at = 1;
+  // 判定に使った機体。
+  Mobility mobility = 2;
+  // 判定に使った飛行計画。飛行計画がない場合は空。
+  string flight_plan_id = 3;
+  // 状態。
+  RouteDeviationState state = 4;
+}
+
+// 飛行経路からの逸脱の状態。
+enum RouteDeviationState {
+  // 未指定。
+  ROUTE_DEVIATION_STATE_UNSPECIFIED = 0;
+  // 飛行計画の飛行経路から逸脱している。
+  // 監視開始時と、指定機体の位置更新ごとに返す。
+  ROUTE_DEVIATION_STATE_DEVIATING = 1;
+  // 飛行計画の飛行経路上にいる。
+  // 監視開始時と、この状態に変わったときに 1 回だけ返す。
+  ROUTE_DEVIATION_STATE_ON_ROUTE = 2;
+  // 飛行計画がない、経路情報を取得できない、または判定処理に失敗したため判定できない。
+  // 監視開始時と、この状態に変わったときに 1 回だけ返す。
+  ROUTE_DEVIATION_STATE_UNDETERMINED = 3;
+}
+
+// ===== MonitorMobilityProximity =====
+
+// MonitorMobilityProximity の要求。
+message MonitorMobilityProximityRequest {
+  // 監視範囲。未指定は INVALID_ARGUMENT。
+  oneof target {
+    // 機体中心。
+    MobilityCenter mobility_center = 1;
+    // 地点中心。
+    FixedPointCenter fixed_point_center = 2;
+    // 全機体。
+    google.protobuf.Empty all_mobilities = 3;
+  }
+  // 通知距離。m。対象の組の現在の 3D 距離がこの値未満なら通知対象。
+  double notification_distance_m = 4;
+  // 応答で返す高度の高度属性。
+  AltitudeAttribute altitude_attribute = 5;
+}
+
+// 接近のイベント。
+message ProximityEvent {
+  // サーバーがこのイベントの状態を判定した時刻。
+  google.protobuf.Timestamp occurred_at = 1;
+  // 対象の 2 機。
+  MobilityPair pair = 2;
+  // 状態。
+  ProximityState state = 3;
+  // 衝突リスクの有無。CLEARED では NONE。
+  CollisionRisk collision_risk = 4;
+  // 衝突リスクが DETECTED の場合だけ設定する予測時刻。
+  // 両機体の位置の観測時刻を基準に、2 機が最も近づく時刻を返す。
+  // 観測時刻は送信側の時計のため、occurred_at より前のこともある。
+  google.protobuf.Timestamp collision_at = 5;
+}
+
+// 接近の状態。
+enum ProximityState {
+  // 未指定。
+  PROXIMITY_STATE_UNSPECIFIED = 0;
+  // 接近中。監視開始時と、接近中の位置更新ごとに返す。
+  PROXIMITY_STATE_ACTIVE = 1;
+  // 通知距離以上、検索範囲外、機体削除による対象からの除外。
+  PROXIMITY_STATE_CLEARED = 2;
+}
+
+// 衝突リスク。
+enum CollisionRisk {
+  // 速度情報の不足などで判定できない。
+  COLLISION_RISK_UNSPECIFIED = 0;
+  // 衝突リスクなし。
+  COLLISION_RISK_NONE = 1;
+  // 衝突リスクあり。
+  COLLISION_RISK_DETECTED = 2;
+}
