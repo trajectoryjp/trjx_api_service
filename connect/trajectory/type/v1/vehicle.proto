@@ -1,0 +1,49 @@
+// 複数の API が使う機体の型。
+syntax = "proto3";
+
+package Trajectory.Type.v1;
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/type/v1;typev1";
+
+// 機体。同じ機体かどうかは、種類ごとの識別子で比べる。
+message Vehicle {
+  // 機体の種類ごとの型。
+  oneof vehicle {
+    // 登録記号を発信しているドローン。
+    Uav uav = 1;
+    // 登録記号を発信していないドローン。
+    UnregisteredUav unregistered_uav = 2;
+    // 有人機。
+    MannedAircraft manned_aircraft = 3;
+    // シミュレータ機体。
+    SimulatorUav simulator_uav = 4;
+  }
+}
+
+// 登録記号を発信しているドローン。シミュレータ機体は入らない（SimulatorUav）。
+message Uav {
+  // 識別子。無人航空機の登録記号。先頭の「JA.」と空白を除き大文字。
+  string registration_id = 1;
+  // TRJX の機体 ID。TRJX 管理機体なら入る。
+  optional string uav_id = 2;
+}
+
+// 登録記号を発信していないドローン。
+message UnregisteredUav {
+  // 識別子。Remote ID の製造番号（UAS ID type 1）。空白を除き大文字。
+  string serial_number = 1;
+}
+
+// 有人機。
+message MannedAircraft {
+  // 識別子。ICAO 24 bit アドレス、hex 6 桁、大文字。
+  string icao_address = 1;
+}
+
+// シミュレータ機体（SITL、HITL）。実際には飛んでいないので、実機とは別の型にする。
+message SimulatorUav {
+  // 識別子。TRJX の機体 ID。
+  string uav_id = 1;
+  // 登録記号。機体に登録記号があれば入る。識別には使わない。
+  optional string registration_id = 2;
+}

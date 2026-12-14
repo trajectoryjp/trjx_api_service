@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package Trajectory.FlightOperationGateway.v1;
 
-import "trajectory/alert_delivery/v1/alert.proto";
+import "trajectory/type/v1/vehicle.proto";
 import "trajectory/flight_operation_gateway/v1/resources.proto";
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
@@ -36,7 +36,7 @@ service FlightMonitoringService {
 message NotifyFlightStartedRequest {
   // 監視する機体。1 機につき同時に監視する予定は 1 つ。
   // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
-  Trajectory.AlertDelivery.v1.Vehicle vehicle = 1;
+  Trajectory.Type.v1.Vehicle vehicle = 1;
 
   // 飛行計画の ID（UUID v7。運行管理BE が採番）。必須。
   // 飛行エリア・航路・飛行経路の逸脱のアラートに入れる。
@@ -59,7 +59,7 @@ message NotifyFlightStartedResponse {
 // NotifyFlightEnded の要求。
 message NotifyFlightEndedRequest {
   // 監視を終了する機体
-  Trajectory.AlertDelivery.v1.Vehicle vehicle = 1;
+  Trajectory.Type.v1.Vehicle vehicle = 1;
 }
 
 // NotifyFlightEnded の応答。
