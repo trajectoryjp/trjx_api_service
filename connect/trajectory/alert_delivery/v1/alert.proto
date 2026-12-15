@@ -4,6 +4,7 @@ syntax = "proto3";
 package Trajectory.AlertDelivery.v1;
 
 import "google/protobuf/timestamp.proto";
+import "trajectory/type/v1/vehicle.proto";
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/alert_delivery/v1;alert_deliveryv1";
 
@@ -29,49 +30,6 @@ enum Severity {
   SEVERITY_WARNING = 1;
   // 重大。
   SEVERITY_CRITICAL = 2;
-}
-
-// 運航アラートの対象の機体。同じ機体かどうかは、種類ごとの識別子で比べる。
-message Vehicle {
-  // 機体の種類ごとの型。
-  oneof vehicle {
-    // 登録記号を発信しているドローン。
-    Uav uav = 1;
-    // 登録記号を発信していないドローン。
-    UnregisteredUav unregistered_uav = 2;
-    // 有人機。
-    MannedAircraft manned_aircraft = 3;
-    // シミュレータ機体。
-    SimulatorUav simulator_uav = 4;
-  }
-}
-
-// 登録記号を発信しているドローン。シミュレータ機体は入らない（SimulatorUav）。
-message Uav {
-  // 識別子。無人航空機の登録記号。先頭の「JA.」と空白を除き大文字。
-  string registration_id = 1;
-  // TRJX の機体 ID。TRJX 管理機体なら入る。
-  optional string uav_id = 2;
-}
-
-// 登録記号を発信していないドローン。
-message UnregisteredUav {
-  // 識別子。Remote ID の製造番号（UAS ID type 1）。空白を除き大文字。
-  string serial_number = 1;
-}
-
-// 有人機。
-message MannedAircraft {
-  // 識別子。ICAO 24 bit アドレス、hex 6 桁、大文字。
-  string icao_address = 1;
-}
-
-// シミュレータ機体（SITL、HITL）。実際には飛んでいないので、実機とは別の型にする。
-message SimulatorUav {
-  // 識別子。TRJX の機体 ID。
-  string uav_id = 1;
-  // 登録記号。機体に登録記号があれば入る。識別には使わない。
-  optional string registration_id = 2;
 }
 
 // 検知機能が判定に使ったテレメトリ。
@@ -120,7 +78,7 @@ message FlightPlanAreaDeviation {
     double distance_from_boundary_m = 3;
   }
   // 対象の機体。
-  Vehicle vehicle = 1;
+  Trajectory.Type.v1.Vehicle vehicle = 1;
   // 逸脱した飛行計画エリアの飛行計画の ID。
   string flight_plan_id = 2;
   // 最後の測定。
@@ -148,7 +106,7 @@ message ObstacleProximity {
     double distance_m = 3;
   }
   // 対象の機体。
-  Vehicle vehicle = 1;
+  Trajectory.Type.v1.Vehicle vehicle = 1;
   // 何に接近したか。
   Target target = 2;
   // 最後の測定。
@@ -170,9 +128,9 @@ message VehicleProximity {
   }
   // 対象の機体。同じ 2 機の組は、いつも次の順に並ぶ。
   //   機体の種類の順（Uav、UnregisteredUav、MannedAircraft、SimulatorUav）。種類が同じなら識別子の昇順
-  Vehicle vehicle_a = 1;
+  Trajectory.Type.v1.Vehicle vehicle_a = 1;
   // 対象の機体のもう 1 機。並びは vehicle_a の説明のとおり。
-  Vehicle vehicle_b = 2;
+  Trajectory.Type.v1.Vehicle vehicle_b = 2;
   // 最後の測定。
   Measurement last_measurement = 3;
 }

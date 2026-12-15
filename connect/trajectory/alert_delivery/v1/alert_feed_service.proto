@@ -1,11 +1,13 @@
 // 運航アラートを受け取るための API。
-// アラート状態の遷移（AlertTransition）、運航アラートの中身（AlertContent）、対象の機体（Vehicle）は alert.proto にある。
+// アラート状態の遷移（AlertTransition）、運航アラートの中身（AlertContent）は alert.proto にある。
+// 対象の機体（Vehicle）は trajectory/type/v1/vehicle.proto にある。
 syntax = "proto3";
 
 package Trajectory.AlertDelivery.v1;
 
 import "google/protobuf/timestamp.proto";
 import "trajectory/alert_delivery/v1/alert.proto";
+import "trajectory/type/v1/vehicle.proto";
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/alert_delivery/v1;alert_deliveryv1";
 
@@ -101,7 +103,7 @@ message SearchAlertsRequest {
   // 空でなければ、どれかが対象の機体に含まれるものに絞る。他機接近は、2 機のどちらを指定しても当たる。
   // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
   // 100 個まで指定できる。100 個を超える指定と、種類か識別子の無い機体は INVALID_ARGUMENT。
-  repeated Vehicle vehicle = 3;
+  repeated Trajectory.Type.v1.Vehicle vehicle = 3;
   // 空でなければ、どれかに当たるものに絞る。ALERT_TYPE_UNSPECIFIED と知らない値は INVALID_ARGUMENT。
   repeated AlertType alert_type = 4;
   // 1 回に返す件数。0 なら 100 件。上限は 1000 件で、超える値は 1000 件として扱う。負の値は INVALID_ARGUMENT。
