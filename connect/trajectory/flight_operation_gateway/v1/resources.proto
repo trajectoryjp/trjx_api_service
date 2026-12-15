@@ -4,7 +4,7 @@ package Trajectory.FlightOperationGateway.v1;
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
 
-// 機体の監視の開始で渡す予定の型。運行窓口の FlightMonitoringService と、逸脱監視の proto が使う。
+// 機体の監視の開始で渡す予定の型。運航窓口の FlightMonitoringService と、逸脱監視の proto が使う。
 
 // 飛行エリア。水平の範囲だけを表し、高さは持たない。
 message FlightArea {
@@ -37,7 +37,7 @@ message Circle {
 // 機体が飛ぶ予定の航路の並び。
 // 航路の最後の区画に入った後は、次の航路の予定の区画に入るまで、航路の逸脱を判定しない。
 message Uasls {
-  // 飛行経路の ID（UUID v7。運行管理BE が採番）。必須。
+  // 飛行経路の ID（UUID v7。運航管理BE が採番）。必須。
   // 航路の逸脱のアラート（アラート配信の UaslDeviation.flight_route_id）に入れる。
   string flight_route_id = 1;
 
@@ -63,7 +63,7 @@ message AssignedUasl {
 
 // 飛行経路。通過地点を順に結んだ線分の列。
 message FlightRoute {
-  // 飛行経路の ID（UUID v7。運行管理BE が採番）。必須。
+  // 飛行経路の ID（UUID v7。運航管理BE が採番）。必須。
   // 飛行経路の逸脱のアラート（アラート配信の FlightRouteDeviation.flight_route_id）に入れる。
   string flight_route_id = 1;
 

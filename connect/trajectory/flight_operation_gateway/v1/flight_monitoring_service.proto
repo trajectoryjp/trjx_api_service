@@ -7,10 +7,10 @@ import "trajectory/flight_operation_gateway/v1/resources.proto";
 
 option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/flight_operation_gateway/v1;flight_operation_gatewayv1";
 
-// 機体の監視を開始・終了する。運行窓口が提供し、運行管理BE が呼ぶ。
-// 判定の結果は返さない。運行管理BE はアラート配信から受け取る。
-// 監視は、テレメトリが 10 秒届かない場合などに、NotifyFlightEnded を呼ばなくても終了する。
-// 終了した監視は自動では再開しない。監視し直すときは、NotifyFlightStarted を呼び直す。
+// 機体の監視を開始・終了する。運航窓口が提供し、運航管理BE が呼ぶ。
+// 運航窓口は、開始と終了を監視機能へ伝える。判定の結果は返さない。運航管理BE はアラート配信から受け取る。
+// 監視機能は、機体のテレメトリが届かなくなると、NotifyFlightEnded を待たずに監視を終える。
+// 終えた監視は自動では再開しない。監視し直すときは、NotifyFlightStarted を呼び直す。
 service FlightMonitoringService {
   // 失敗時の status code:
   //   INVALID_ARGUMENT: vehicle が未設定、または種類か識別子がない。
@@ -38,7 +38,7 @@ message NotifyFlightStartedRequest {
   // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
   Trajectory.Type.v1.Vehicle vehicle = 1;
 
-  // 飛行計画の ID（UUID v7。運行管理BE が採番）。必須。
+  // 飛行計画の ID（UUID v7。運航管理BE が採番）。必須。
   // 飛行エリア・航路・飛行経路の逸脱のアラートに入れる。
   string flight_plan_id = 2;
 
