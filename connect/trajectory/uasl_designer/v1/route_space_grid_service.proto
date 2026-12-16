@@ -23,6 +23,7 @@ service RouteSpaceGridService {
   // RouteSpace の登録時に障害物などとの衝突が検出された場合は、FAILED_PRECONDITION を返し、
   // エラーの詳細に RouteSpaceCollision（最初に衝突した RouteSpace の 1 件）を含める。
   // 同じ RouteSpaceGrid の中で UaslSection どうしが重なる場合も、同じく FAILED_PRECONDITION と RouteSpaceCollision を返す。
+  // start_branch_point・end_branch_point で分岐元を指定した場合、分岐元とつなぐ断面で接するセクションどうしは衝突としない（BranchPoint を参照）。
   // 落下範囲が、紐づける MaxFallRange の範囲からはみ出す場合は、INVALID_ARGUMENT を返し、
   // エラーの詳細に EstimateRouteSpaceGridResponse（exceeding_fall_range_error_segment_indices だけを入れたもの）を含める。
   rpc CreateRouteSpaceGrid(CreateRouteSpaceGridRequest) returns (RouteSpaceGrid);
@@ -34,6 +35,7 @@ service RouteSpaceGridService {
   rpc UpdateRouteSpaceGrid(UpdateRouteSpaceGridRequest) returns (RouteSpaceGrid);
   // RouteSpaceGrid を削除し、登録した RouteSpace も削除する。
   // 登録した RouteSpace がすでに削除されている場合も、エラーにしない。
+  // ほかの RouteSpaceGrid が分岐元として参照している間は削除できず、FAILED_PRECONDITION を返す。
   rpc DeleteRouteSpaceGrid(DeleteRouteSpaceGridRequest) returns (google.protobuf.Empty);
 
   // --- Custom Methods (AIP-136) ---
@@ -93,8 +95,8 @@ message UpdateRouteSpaceGridRequest {
   // 更新する RouteSpaceGrid のリソース。
   RouteSpaceGrid route_space_grid = 1 [(google.api.field_behavior) = REQUIRED];
   // 更新対象のフィールドを指定するマスク。省略時は値が入っているフィールド、"*" は全フィールドを対象にする（AIP-134）。
-  // 更新できるのは display_name と max_fall_range。center_line・grid_specification・vehicle_category は
-  // 現在は変更できず、今の値と違う値を指定すると INVALID_ARGUMENT を返す。
+  // 更新できるのは display_name と max_fall_range。center_line・grid_specification・vehicle_category・
+  // start_branch_point・end_branch_point は現在は変更できず、今の値と違う値を指定すると INVALID_ARGUMENT を返す。
   // max_fall_range を空にすると INVALID_ARGUMENT を返す。付け替え先の範囲から落下範囲がはみ出す場合は、
   // CreateRouteSpaceGrid と同じく INVALID_ARGUMENT を返し、エラーの詳細に EstimateRouteSpaceGridResponse を含める。
   google.protobuf.FieldMask update_mask = 2;
@@ -143,6 +145,10 @@ message EstimateRouteSpaceGridRequest {
   VehicleCategory vehicle_category = 3;
   // 安全評価に使用する最大落下範囲のポリゴン。省略すると評価しない。異なる点が 3 つ以上要る（始点を末尾に繰り返してもよい）。
   repeated Position2D max_fall_range = 4;
+  // 中心線の最初の点をつなぐ分岐元。扱いは RouteSpaceGrid.start_branch_point と同じ（衝突の判定はしない）。
+  BranchPoint start_branch_point = 5;
+  // 中心線の最後の点をつなぐ分岐元。扱いは RouteSpaceGrid.end_branch_point と同じ（衝突の判定はしない）。
+  BranchPoint end_branch_point = 6;
 }
 
 // EstimateRouteSpaceGridメソッドのレスポンスメッセージ。

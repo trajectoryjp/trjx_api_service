@@ -53,6 +53,28 @@ message RouteSpaceGrid {
 
   // RouteSpaceGrid の推定計算に使用する機体カテゴリ。
   VehicleCategory vehicle_category = 9 [(google.api.field_behavior) = REQUIRED];
+
+  // 中心線の最初の点を、ほかの RouteSpaceGrid の中心線の端の点につなぐ指定。省略すると、ほかの RouteSpaceGrid とつながない。
+  // 指定すると、center_line の最初の点は、つなぐ点に置き換えて扱う。
+  BranchPoint start_branch_point = 13 [(google.api.field_behavior) = IMMUTABLE];
+  // 中心線の最後の点を、ほかの RouteSpaceGrid の中心線の端の点につなぐ指定。省略すると、ほかの RouteSpaceGrid とつながない。
+  // 指定すると、center_line の最後の点は、つなぐ点に置き換えて扱う。
+  BranchPoint end_branch_point = 14 [(google.api.field_behavior) = IMMUTABLE];
+}
+
+// 中心線の端を、登録済みのほかの RouteSpaceGrid（分岐元）の中心線の端につなぐ指定。
+// つなぐ端の断面は、分岐元の断面をそのまま使う。1 つの端につなげる RouteSpaceGrid は 1 つだけ。
+// 現在は、RouteSpace の大きさと並びが分岐元と同じものだけをつなげる。
+// 分岐元と重なる向きなど、つなげない形の場合は INVALID_ARGUMENT を返し、理由をエラーのメッセージに入れる。
+message BranchPoint {
+  // 分岐元の RouteSpaceGrid のリソース名（routeSpaceGrids/{route_space_grid_id}）。
+  // 存在しない RouteSpaceGrid は NOT_FOUND を返す。
+  string route_space_grid = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "uasl-designer/RouteSpaceGrid"
+  ];
+  // つなぐ点の、分岐元の center_line のインデックス。現在は、最初の点（0）か最後の点だけを指定できる。
+  int32 center_line_index = 2;
 }
 
 // ==========================================
