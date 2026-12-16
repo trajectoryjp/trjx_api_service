@@ -53,7 +53,7 @@ service SpotService {
   }
   // Spot を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
   // 整備中からは FAILED_PRECONDITION（4006 ERROR_CODE_VALUE_INVALID_LIFECYCLE。整備中のものは DeleteSpot で削除する）。
-  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS）。
+  // 2026 年度は、これから離着陸に使う申請が残っていても運用終了にする（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS は返さない）。
   // Spot は SearchPath にオブジェクトを持たないので、運用終了にしても SearchPath は変わらない。Spot の行は残り、GetSpot・ListSpots で読める。
   rpc DecommissionSpot(DecommissionSpotRequest) returns (Spot) {
     option idempotency_level = IDEMPOTENT;
@@ -104,7 +104,8 @@ message ListSpotsRequest {
   int32 page_size = 2;
   // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
   string page_token = 3;
-  // parent が ports/- のとき、この Port の Spot だけを返す。一覧の 1 ページ分の Port の Spot をまとめて取るために使う。
+  // この Port の Spot だけを返す。parent が ports/- でも ports/{port_id} でも効く（parent と AND）。
+  // 見えない Port を指定しても、その Port の Spot が出ないだけで、エラーにはしない。一覧の 1 ページ分の Port の Spot をまとめて取るために使う。
   repeated string ports = 4 [(google.api.resource_reference).type = "assignment-manager/Port"];
   // 表示名で絞る（完全一致）。
   optional string display_name = 5;

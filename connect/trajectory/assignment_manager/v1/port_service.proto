@@ -40,6 +40,7 @@ service PortService {
   // Port のリストを取得する。
   // bounding_box を指定したときは、運用終了（PORT_LIFECYCLE_STATUS_DECOMMISSIONED）の Port を返さない
   // （運用終了の Port は SearchPath にオブジェクトを持たないため）。bounding_box を指定しなければ、運用終了の Port も返す。
+  // bounding_box を指定しないときは、削除が途中で止まった Port も返す。この Port は GetPort では NOT_FOUND になる。
   rpc ListPorts(ListPortsRequest) returns (ListPortsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -67,7 +68,7 @@ service PortService {
   }
   // Port を運用終了にする（利用可能・利用不可 → 運用終了）。戻せない。既に運用終了なら何も変えずに返す。
   // 整備中からは FAILED_PRECONDITION（4006 ERROR_CODE_VALUE_INVALID_LIFECYCLE。整備中のものは DeletePort で削除する）。
-  // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているときは FAILED_PRECONDITION（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS）。
+  // 2026 年度は、これから離着陸に使う申請が残っていても運用終了にする（4008 ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS は返さない）。
   // 運用終了にすると、Port が SearchPath に持つオブジェクトを消す（Spot は SearchPath にオブジェクトを持たない）。
   // Port と Spot の行は残り、GetPort と、bounding_box を指定しない ListPorts で読める
   // （SearchPath のオブジェクトが無くても NOT_FOUND にしない）。
@@ -77,6 +78,7 @@ service PortService {
   // Port の動的状態を変える。値の間の遷移に制約は無い。
   // status が利用可能でなければ FAILED_PRECONDITION。
   rpc SetPortOperationalStatus(SetPortOperationalStatusRequest) returns (Port);
+  // 2026 年度は未実装で、UNIMPLEMENTED を返す。以下は実装するときの振る舞い。
   // Port の閉塞計画を置き換える。空の並びは、閉塞計画を消す。status と operational_status は変えない。
   // status が運用終了のときは FAILED_PRECONDITION。期間が重なるとき、開始が終了より後のときは INVALID_ARGUMENT。
   rpc SetPortMaintenanceWindows(SetPortMaintenanceWindowsRequest) returns (Port);

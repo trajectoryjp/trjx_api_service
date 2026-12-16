@@ -23,6 +23,7 @@ enum ErrorCodeValue {
   // 配下に整備中でない Spot があるので、Port を削除できない。
   ERROR_CODE_VALUE_HAS_ACTIVE_SPOTS = 4007;
   // これから離着陸に使う申請（終了時刻が今より後のもの）が残っているので、運用終了にできない。
+  // 2026 年度は返さない。
   ERROR_CODE_VALUE_HAS_UPCOMING_APPLICATIONS = 4008;
 }
 

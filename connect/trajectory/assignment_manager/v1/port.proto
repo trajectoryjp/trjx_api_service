@@ -41,6 +41,7 @@ message Port {
   // 設置場所の住所。
   string address = 9;
   // 離着陸の空間（角柱）。作成後は変更できない。
+  // 角柱で表せない Port は、GetPort で FAILED_PRECONDITION を返し、ListPorts では返さない。
   PortGeometry geometry = 10 [
     (google.api.field_behavior) = REQUIRED,
     (google.api.field_behavior) = IMMUTABLE
@@ -51,6 +52,7 @@ message Port {
   google.protobuf.Timestamp valid_end_time = 12;
   // 閉塞計画（使用できない期間の予定）。SetPortMaintenanceWindows で全体を置き換える。期間どうしは重ならない。
   // 申請の判定を有効にしたときは、期間にかかる離着陸の申請を断る。足す前に受け付けた申請は変えない。
+  // 2026 年度は未実装で、常に空。
   repeated MaintenanceWindow maintenance_windows = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // ライフサイクル。ActivatePort・SuspendPort・DecommissionPort で変える。
@@ -61,8 +63,8 @@ message Port {
   PortOperationalStatus operational_status = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
   // 直近の動的状態の変更で渡された理由。
   string operational_status_reason = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // 読んだ時点の動的状態。閉塞計画の期間中は PORT_OPERATIONAL_STATUS_MAINTENANCE、それ以外は operational_status。
-  // 読むときに合成し、保存しない。合成を実装するまでは、常に operational_status と同じ値を返す。
+  // 読んだ時点の動的状態。閉塞計画の期間中は PORT_OPERATIONAL_STATUS_SUSPENDED、それ以外は operational_status。
+  // 2026 年度は閉塞計画が未実装なので、常に operational_status と同じ値。
   PortOperationalStatus effective_operational_status = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // リソースの作成日時。
@@ -102,10 +104,10 @@ message MaintenanceWindow {
 }
 
 // 離着陸場（Port・Spot）のライフサイクル（機能仕様書 3.4）。Activate・Suspend・Decommission で変え、Create や Update では変えない。
-// 離着陸に使えるのは AVAILABLE（と UNSPECIFIED）のときだけ。知らない値は、使えないものとして扱う。
+// 離着陸に使えるのは AVAILABLE のときだけ。知らない値は、使えないものとして扱う。
 // 値を消すときは、番号と名前を reserved にして使い回さない。
 enum PortLifecycleStatus {
-  // 未指定。この項目を足す前に作られたものと、API-4 で作られたものが持つ値で、PORT_LIFECYCLE_STATUS_AVAILABLE として扱う。
+  // 未指定。応答には現れない（状態を持たない Port・Spot は PORT_LIFECYCLE_STATUS_AVAILABLE で返す）。
   PORT_LIFECYCLE_STATUS_UNSPECIFIED = 0;
   // 整備中。一般利用ができない。作成した直後の状態。
   PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION = 1;
@@ -118,21 +120,15 @@ enum PortLifecycleStatus {
 }
 
 // 離着陸場の動的状態。ライフサイクルが利用可能のポート・スポットを、いまどう受け入れているかを表す。
-// 離着陸に使えるのは AVAILABLE（と UNSPECIFIED）のときだけ。知らない値は、使えないものとして扱う。
+// 離着陸に使えるのは AVAILABLE のときだけ。知らない値は、使えないものとして扱う。
 // 値を消すときは、番号と名前を reserved にして使い回さない。
 enum PortOperationalStatus {
-  // 未指定。PORT_OPERATIONAL_STATUS_AVAILABLE として扱う。
+  // 未指定。応答には現れない（状態を持たない Port・Spot は PORT_OPERATIONAL_STATUS_AVAILABLE で返す）。
   PORT_OPERATIONAL_STATUS_UNSPECIFIED = 0;
   // 利用可能。
   PORT_OPERATIONAL_STATUS_AVAILABLE = 1;
-  // 条件付き受入。
-  PORT_OPERATIONAL_STATUS_RESTRICTED = 2;
-  // 緊急優先確保。
-  PORT_OPERATIONAL_STATUS_EMERGENCY = 3;
-  // 一時休止・閉鎖。
+  // 一時休止・閉鎖。離着陸に使えない。
   PORT_OPERATIONAL_STATUS_SUSPENDED = 4;
-  // 保守点検中。
-  PORT_OPERATIONAL_STATUS_MAINTENANCE = 5;
 }
 
 // ==========================================
@@ -145,7 +141,7 @@ enum PortOperationalStatus {
 //   Port.effective_operational_status == PORT_OPERATIONAL_STATUS_AVAILABLE
 //   Spot.status                       == PORT_LIFECYCLE_STATUS_AVAILABLE
 //   Spot.operational_status           == PORT_OPERATIONAL_STATUS_AVAILABLE
-// Port を利用不可や保守点検中にしても Spot の値は変わらず、Port を戻せば、Spot は元の値のまま使えるようになる。
+// Port を利用不可や一時休止・閉鎖にしても Spot の値は変わらず、Port を戻せば、Spot は元の値のまま使えるようになる。
 message Spot {
   option (google.api.resource) = {
     type: "assignment-manager/Spot"
@@ -159,6 +155,7 @@ message Spot {
   // 分類と検索のための自由なラベル。
   string tag = 3;
   // スポットの中心。ポートの角柱の内側でなければならない。
+  // 高度が MSL で表せない Spot は、GetSpot で FAILED_PRECONDITION を返し、ListSpots では返さない。
   Position center = 4 [(google.api.field_behavior) = REQUIRED];
   // スポットの半径（メートル単位）。
   double radius = 5 [(google.api.field_behavior) = REQUIRED];
