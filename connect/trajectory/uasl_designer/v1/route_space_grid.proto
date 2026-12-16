@@ -48,6 +48,7 @@ message RouteSpaceGrid {
   // 紐づくMaxFallRangeリソースへの参照。
   // 作成では必須で、省略すると INVALID_ARGUMENT を返す。
   // 更新で別の MaxFallRange に付け替えられるが、外す（空にする）ことはできない（INVALID_ARGUMENT）。
+  // 存在しない MaxFallRange を指定することは作成でも付け替えでもできない (INVALID_ARGUMENT)。
   string max_fall_range = 8 [(google.api.resource_reference).type = "uasl-designer/MaxFallRange"];
 
   // RouteSpaceGrid の推定計算に使用する機体カテゴリ。
@@ -143,6 +144,7 @@ message RouteSpace {
 // その区間のすべての RouteSpace から機体が落下しうる地表の範囲を、2D のポリゴンで表す。
 message Footprint2D {
   // 落下範囲を構成するポリゴンの点リスト。
+  // 閉じた多角形で、最初の点を末尾に繰り返さない。
   repeated Position2D fall_footprint_2d = 1;
 }
 
@@ -180,5 +182,6 @@ enum RouteSpaceGridView {
 // RouteSpace の断面を表す。
 message CrossSection {
   // 断面を構成する点群。
+  // 閉じた多角形で、最初の点を末尾に繰り返さない。
   repeated Position3D points = 1;
 }
