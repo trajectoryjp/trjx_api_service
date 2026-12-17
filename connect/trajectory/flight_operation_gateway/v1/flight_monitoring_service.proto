@@ -38,7 +38,7 @@ message NotifyFlightStartedRequest {
   // 機体の種類と識別子で照合し、識別子でない項目（Uav の uav_id、SimulatorUav の registration_id）は見ない。
   Trajectory.Type.v1.Vehicle vehicle = 1;
 
-  // 飛行計画の ID（UUID v7。運航管理BE が採番）。必須。
+  // UUID 形式の文字列。必須。
   // 飛行エリア・航路・飛行経路の逸脱のアラートに入れる。
   string flight_plan_id = 2;
 
