@@ -14,7 +14,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 // ==========================================
 
 // 離着陸場（ポート）を表すリソース。離着陸の空間を角柱で持ち、その中にスポットを持つ。
-// スポットは任意で、0 個でもよい。スポットが無い Port は、角柱の中心を離着陸地点として扱う（機能仕様書 3.6）。
+// スポットは任意で、0 個でもよい。スポットが無い Port は、角柱の中心を離着陸地点として扱う（離発着場編 2.1.1）。
 message Port {
   option (google.api.resource) = {
     type: "assignment-manager/Port"
@@ -36,7 +36,7 @@ message Port {
   // 呼び出し元の組織が所有しているか。所有する組織の ID は返さない。
   // 組織が入っていない Port（API-4 で組織なしに作ったもの）は false。公開のものとして取得できるが、この口からは変更できない。
   bool is_owned = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // 緊急着陸用か。true は、通常の離着陸には使わない緊急離着陸場（機能仕様書 3.2.1 の区分：通常／緊急）。
+  // 緊急着陸用か。true は、通常の離着陸には使わない緊急離着陸場（離発着場編 2.2.1 の区分：通常／緊急）。
   bool is_emergency = 8;
   // 設置場所の住所。
   string address = 9;
@@ -63,7 +63,7 @@ message Port {
   PortOperationalStatus operational_status = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
   // 直近の動的状態の変更で渡された理由。
   string operational_status_reason = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // 読んだ時点の動的状態。閉塞計画の期間中は PORT_OPERATIONAL_STATUS_SUSPENDED、それ以外は operational_status。
+  // 読んだ時点の動的状態。閉塞計画の期間中は PORT_OPERATIONAL_STATUS_MAINTENANCE、それ以外は operational_status。
   // 2026 年度は閉塞計画が未実装なので、常に operational_status と同じ値。
   PortOperationalStatus effective_operational_status = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
 
@@ -103,7 +103,7 @@ message MaintenanceWindow {
   string reason = 3;
 }
 
-// 離着陸場（Port・Spot）のライフサイクル（機能仕様書 3.4）。Activate・Suspend・Decommission で変え、Create や Update では変えない。
+// 離着陸場（Port・Spot）のライフサイクル（離発着場編 2.4）。Activate・Suspend・Decommission で変え、Create や Update では変えない。
 // 離着陸に使えるのは AVAILABLE のときだけ。知らない値は、使えないものとして扱う。
 // 値を消すときは、番号と名前を reserved にして使い回さない。
 enum PortLifecycleStatus {
@@ -127,8 +127,8 @@ enum PortOperationalStatus {
   PORT_OPERATIONAL_STATUS_UNSPECIFIED = 0;
   // 利用可能。
   PORT_OPERATIONAL_STATUS_AVAILABLE = 1;
-  // 一時休止・閉鎖。離着陸に使えない。
-  PORT_OPERATIONAL_STATUS_SUSPENDED = 4;
+  // メンテナンス中。保守点検・整備などで、離着陸に使えない（離発着場編 2.5.1）。
+  PORT_OPERATIONAL_STATUS_MAINTENANCE = 5;
 }
 
 // ==========================================

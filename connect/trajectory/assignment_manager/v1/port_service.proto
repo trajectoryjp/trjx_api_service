@@ -29,7 +29,7 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 service PortService {
   // --- Standard Methods (AIP-131 ~ AIP-135) ---
 
-  // 新しい Port を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION で始まる。
+  // 新しい Port を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION、operational_status は PORT_OPERATIONAL_STATUS_AVAILABLE で始まる。
   // 途中で失敗したときは、作りかけのものを残さない。
   // request_id を付けた要求は、送り直しても Port が 2 つにならない。
   rpc CreatePort(CreatePortRequest) returns (Port);
@@ -117,13 +117,16 @@ message ListPortsRequest {
   int32 page_size = 1;
   // 続きを取得するためのページトークン。前回の応答の next_page_token を指定する（ほかの値は INVALID_ARGUMENT）。
   string page_token = 2;
-  // この範囲に原点がある Port だけを返す。運用終了の Port は返さない。
+  // 角柱がこの範囲にかかる Port を返す。高さは問わず、原点が範囲の外でも返す。
+  // SearchPath の空間 ID の単位で比べるので、範囲の少し外にある Port も返ることがある。運用終了の Port は返さない。
   BoundingBox bounding_box = 3;
   // true のとき、呼び出し元の組織のものだけを返す。
   bool owned_only = 4;
-  // ライフサイクルで絞る。
+  // ライフサイクルで絞る。PORT_LIFECYCLE_STATUS_AVAILABLE を指定すると、状態を持たない Port（応答で AVAILABLE になるもの）も返す。
+  // PORT_LIFECYCLE_STATUS_UNSPECIFIED は INVALID_ARGUMENT。
   optional PortLifecycleStatus status = 5;
-  // 読んだ時点の動的状態（effective_operational_status）で絞る。
+  // 読んだ時点の動的状態（effective_operational_status）で絞る。PORT_OPERATIONAL_STATUS_AVAILABLE を指定すると、状態を持たない Port も返す。
+  // PORT_OPERATIONAL_STATUS_UNSPECIFIED は INVALID_ARGUMENT。
   optional PortOperationalStatus operational_status = 6;
   // 緊急着陸用かで絞る。
   optional bool is_emergency = 7;

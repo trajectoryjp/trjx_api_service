@@ -21,9 +21,10 @@ option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory
 service SpotService {
   // --- Standard Methods (AIP-131 ~ AIP-135) ---
 
-  // 新しい Spot を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION で始まる。
+  // 新しい Spot を作成する。status は PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION、operational_status は PORT_OPERATIONAL_STATUS_AVAILABLE で始まる。
   rpc CreateSpot(CreateSpotRequest) returns (Spot);
   // 指定された Spot を取得する。
+  // 親の Port が GetPort で NOT_FOUND になるとき（削除が途中で止まった Port）は、その Spot も NOT_FOUND。ListSpots では返す。
   rpc GetSpot(GetSpotRequest) returns (Spot) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
