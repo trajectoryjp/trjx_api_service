@@ -107,7 +107,7 @@ message UaslDeviation {
   Trajectory.Type.v1.Vehicle vehicle = 1;
   // 飛行計画の ID。
   string flight_plan_id = 2;
-  // UUID 形式の文字列。必須。
+  // 監視の開始で呼び出し側が指定した文字列。そのまま出力する。
   string flight_route_id = 3;
   // 最後の測定。
   Measurement last_measurement = 4;
@@ -128,7 +128,7 @@ message FlightRouteDeviation {
   Trajectory.Type.v1.Vehicle vehicle = 1;
   // 飛行計画の ID。
   string flight_plan_id = 2;
-  // UUID 形式の文字列。必須。
+  // 監視の開始で呼び出し側が指定した文字列。そのまま出力する。
   string flight_route_id = 3;
   // 最後の測定。
   Measurement last_measurement = 4;
