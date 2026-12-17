@@ -107,10 +107,8 @@ message UaslDeviation {
   Trajectory.Type.v1.Vehicle vehicle = 1;
   // 飛行計画の ID。
   string flight_plan_id = 2;
-  // 飛行経路の ID。検知機能が、監視の開始で指定された値をそのまま入れる。
-  string flight_route_id = 3;
   // 最後の測定。
-  Measurement last_measurement = 4;
+  Measurement last_measurement = 3;
 }
 
 // 飛行経路逸脱。機体が、飛行経路（通過地点を順に結んだ線分）から離れている。
@@ -128,10 +126,8 @@ message FlightRouteDeviation {
   Trajectory.Type.v1.Vehicle vehicle = 1;
   // 飛行計画の ID。
   string flight_plan_id = 2;
-  // 逸脱した飛行経路の ID。検知機能が、監視の開始で指定された値をそのまま入れる。
-  string flight_route_id = 3;
   // 最後の測定。
-  Measurement last_measurement = 4;
+  Measurement last_measurement = 3;
 }
 
 // 対地・対障害物接近。
