@@ -47,3 +47,19 @@ message SimulatorUav {
   // 登録記号。機体に登録記号があれば入る。識別には使わない。
   optional string registration_id = 2;
 }
+
+// 機体の識別子。機体の種類ごとの識別子だけを持ち、機体を指定するときに使う。
+// Vehicle の種類ごとの型が持つ識別子と同じ値を入れる。
+message VehicleId {
+  // 機体の種類ごとの識別子。
+  oneof id {
+    // Uav の registration_id。
+    string uav_registration_id = 1;
+    // SimulatorUav の uav_id。
+    string simulator_uav_id = 2;
+    // UnregisteredUav の serial_number。
+    string unregistered_uav_serial_number = 3;
+    // MannedAircraft の icao_address。
+    string manned_aircraft_icao_address = 4;
+  }
+}
