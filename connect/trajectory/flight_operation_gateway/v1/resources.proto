@@ -46,18 +46,22 @@ message Uasls {
   repeated Uasl items = 2;
 }
 
-// 航路 1 本。機体がその航路で飛ぶ予定のスロットと区画。
+// 航路 1 本。機体がその航路で飛ぶ予定のスロットと区画。UD の RouteSpaceGrid を ID で指す。
 message Uasl {
+  // UD の RouteSpaceGrid の ID（リソース名 routeSpaceGrids/{route_space_grid_id} の ID の部分）。必須。
+  // assigned_uasls のスロットは、すべてこの RouteSpaceGrid に属すること。
+  string route_space_grid_id = 2;
+
   // 1 本以上。飛ぶ順に並べる。
   repeated AssignedUasl assigned_uasls = 1;
 }
 
-// 機体が飛ぶ予定のスロット 1 本と、そのスロットで通る区画。AS の AssignedUASL を ID で指す。
+// 機体が飛ぶ予定のスロット 1 本と、そのスロットで通る区画。UD の RouteSpace を ID で指す。
 message AssignedUasl {
-  // AS の AssignedUASL.id
+  // UD の RouteSpace.assigned_uasl_id を数値にしたもの（AS の AssignedUASL.id と同じ値）。
   int64 assigned_uasl_id = 1;
 
-  // AS の UASLSection.id。1 つ以上。飛ぶ順に並べる。
+  // UD の UaslSection.uasl_section_id を数値にしたもの（AS の UASLSection.id と同じ値）。1 つ以上。飛ぶ順に並べる。
   // ここにない区画にいる場合は、同じスロットの区画でも逸脱と判定する。
   repeated int64 uasl_section_ids = 2;
 }

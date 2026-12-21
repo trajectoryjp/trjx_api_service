@@ -16,9 +16,10 @@ service FlightMonitoringService {
   //   INVALID_ARGUMENT: vehicle が未設定、または種類か識別子がない。
   //                     flight_area・uasls・flight_route が 3 つとも未設定。
   //                     flight_plan_id が空。予定の中身が各 message の条件を満たさない
-  //   NOT_FOUND:        assigned_uasl_id のスロットが AS にない、または区画がそのスロットに属さない
+  //   NOT_FOUND:        route_space_grid_id の RouteSpaceGrid が UD にない。assigned_uasl_id のスロットが
+  //                     その RouteSpaceGrid にない、または区画がそのスロットに属さない
   //   FAILED_PRECONDITION: 機体のテレメトリが届いていない。届き始めてから依頼し直す
-  //   UNAVAILABLE:      監視機能に届かない、または監視機能が AS・SP からデータを取得できない。
+  //   UNAVAILABLE:      監視機能に届かない、または監視機能が UD・SP からデータを取得できない。
   //                     開始できていることがある。同じ依頼を再送してよい
   //   INTERNAL:         上のどれにも当たらない失敗
   rpc NotifyFlightStarted(NotifyFlightStartedRequest) returns (NotifyFlightStartedResponse);
