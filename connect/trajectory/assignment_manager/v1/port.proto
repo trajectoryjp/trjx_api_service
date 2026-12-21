@@ -1,0 +1,179 @@
+syntax = "proto3";
+
+package Trajectory.AssignmentManager.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+import "trajectory/assignment_manager/v1/common.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/assignment_manager/v1;assignment_managerv1";
+
+// ==========================================
+// Resource: Port (AIP-122)
+// ==========================================
+
+// 離着陸場（ポート）を表すリソース。離着陸の空間を角柱で持ち、その中にスポットを持つ。
+// スポットは任意で、0 個でもよい。スポットが無い Port は、角柱の中心を離着陸地点として扱う（機能仕様書 3.6）。
+message Port {
+  option (google.api.resource) = {
+    type: "assignment-manager/Port"
+    pattern: "ports/{port_id}"
+  };
+
+  // リソース名。port_id はサーバーが採番する整数を 10 進で表したもの。
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+  // ユーザー向けの表示名。
+  string display_name = 2;
+  // 説明。
+  string description = 3;
+  // 分類と検索のための自由なラベル。
+  string tag = 4;
+  // ポートの提供者。
+  string provider = 5;
+  // 非公開か。true は呼び出し元の組織だけが見て使える。false はすべての組織が見て使える。
+  bool is_private = 6;
+  // 呼び出し元の組織が所有しているか。所有する組織の ID は返さない。
+  // 組織が入っていない Port（API-4 で組織なしに作ったもの）は false。公開のものとして取得できるが、この口からは変更できない。
+  bool is_owned = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 緊急着陸用か。true は、通常の離着陸には使わない緊急離着陸場（機能仕様書 3.2.1 の区分：通常／緊急）。
+  bool is_emergency = 8;
+  // 設置場所の住所。
+  string address = 9;
+  // 離着陸の空間（角柱）。作成後は変更できない。
+  PortGeometry geometry = 10 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+  // 有効期間の始点。省略時は制限なし。
+  google.protobuf.Timestamp valid_start_time = 11;
+  // 有効期間の終点。省略時は制限なし。
+  google.protobuf.Timestamp valid_end_time = 12;
+  // 閉塞計画（使用できない期間の予定）。SetPortMaintenanceWindows で全体を置き換える。期間どうしは重ならない。
+  // 申請の判定を有効にしたときは、期間にかかる離着陸の申請を断る。足す前に受け付けた申請は変えない。
+  repeated MaintenanceWindow maintenance_windows = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // ライフサイクル。ActivatePort・SuspendPort・DecommissionPort で変える。
+  PortLifecycleStatus status = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 直近のライフサイクルの遷移で渡された理由。
+  string status_reason = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 運営者が決めた動的状態。SetPortOperationalStatus で変える。status が利用可能のときだけ意味を持つ。
+  PortOperationalStatus operational_status = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 直近の動的状態の変更で渡された理由。
+  string operational_status_reason = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 読んだ時点の動的状態。閉塞計画の期間中は PORT_OPERATIONAL_STATUS_MAINTENANCE、それ以外は operational_status。
+  // 読むときに合成し、保存しない。合成を実装するまでは、常に operational_status と同じ値を返す。
+  PortOperationalStatus effective_operational_status = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // リソースの作成日時。
+  google.protobuf.Timestamp create_time = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // リソースの最終更新日時。
+  google.protobuf.Timestamp update_time = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// ポートの離着陸の空間。底面が多角形の角柱で表す。
+message PortGeometry {
+  // 原点。高度は角柱の底面の高さ。
+  Position origin = 1 [(google.api.field_behavior) = REQUIRED];
+  // 東に対する x 軸の角度（度単位、右手系）。
+  double angle = 2;
+  // 角柱の高さ（メートル単位）。
+  double height = 3 [(google.api.field_behavior) = REQUIRED];
+  // 底面の頂点。原点からの距離（メートル単位、右手系）で表す。異なる点が 3 つ以上要る。閉じている必要はない。
+  repeated LocalPoint base = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+// 原点からの距離で表した水平面上の点。
+message LocalPoint {
+  // x 軸方向の距離（メートル単位）。
+  double x = 1;
+  // y 軸方向の距離（メートル単位）。
+  double y = 2;
+}
+
+// 閉塞計画の 1 つの期間。
+message MaintenanceWindow {
+  // 開始日時。end_time より前でなければならない。
+  google.protobuf.Timestamp start_time = 1 [(google.api.field_behavior) = REQUIRED];
+  // 終了日時。
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = REQUIRED];
+  // 理由。
+  string reason = 3;
+}
+
+// 離着陸場（Port・Spot）のライフサイクル（機能仕様書 3.4）。Activate・Suspend・Decommission で変え、Create や Update では変えない。
+// 離着陸に使えるのは AVAILABLE（と UNSPECIFIED）のときだけ。知らない値は、使えないものとして扱う。
+// 値を消すときは、番号と名前を reserved にして使い回さない。
+enum PortLifecycleStatus {
+  // 未指定。この項目を足す前に作られたものと、API-4 で作られたものが持つ値で、PORT_LIFECYCLE_STATUS_AVAILABLE として扱う。
+  PORT_LIFECYCLE_STATUS_UNSPECIFIED = 0;
+  // 整備中。一般利用ができない。作成した直後の状態。
+  PORT_LIFECYCLE_STATUS_UNDER_CONSTRUCTION = 1;
+  // 利用可能。
+  PORT_LIFECYCLE_STATUS_AVAILABLE = 2;
+  // 利用不可。改修などで一時的に利用ができない。
+  PORT_LIFECYCLE_STATUS_UNAVAILABLE = 3;
+  // 運用終了。廃止され、利用ができない。ほかの状態には戻せず、削除もできない。
+  PORT_LIFECYCLE_STATUS_DECOMMISSIONED = 4;
+}
+
+// 離着陸場の動的状態。ライフサイクルが利用可能のポート・スポットを、いまどう受け入れているかを表す。
+// 離着陸に使えるのは AVAILABLE（と UNSPECIFIED）のときだけ。知らない値は、使えないものとして扱う。
+// 値を消すときは、番号と名前を reserved にして使い回さない。
+enum PortOperationalStatus {
+  // 未指定。PORT_OPERATIONAL_STATUS_AVAILABLE として扱う。
+  PORT_OPERATIONAL_STATUS_UNSPECIFIED = 0;
+  // 利用可能。
+  PORT_OPERATIONAL_STATUS_AVAILABLE = 1;
+  // 条件付き受入。
+  PORT_OPERATIONAL_STATUS_RESTRICTED = 2;
+  // 緊急優先確保。
+  PORT_OPERATIONAL_STATUS_EMERGENCY = 3;
+  // 一時休止・閉鎖。
+  PORT_OPERATIONAL_STATUS_SUSPENDED = 4;
+  // 保守点検中。
+  PORT_OPERATIONAL_STATUS_MAINTENANCE = 5;
+}
+
+// ==========================================
+// Resource: Spot (AIP-122)
+// ==========================================
+
+// ポートの中の離着陸地点（スポット）を表すリソース。
+// Spot を使えるのは、次の 4 つがそろうときだけ。AS は Port の値を Spot に写さないので、読む側が Port と Spot の両方を見る。
+//   Port.status                       == PORT_LIFECYCLE_STATUS_AVAILABLE
+//   Port.effective_operational_status == PORT_OPERATIONAL_STATUS_AVAILABLE
+//   Spot.status                       == PORT_LIFECYCLE_STATUS_AVAILABLE
+//   Spot.operational_status           == PORT_OPERATIONAL_STATUS_AVAILABLE
+// Port を利用不可や保守点検中にしても Spot の値は変わらず、Port を戻せば、Spot は元の値のまま使えるようになる。
+message Spot {
+  option (google.api.resource) = {
+    type: "assignment-manager/Spot"
+    pattern: "ports/{port_id}/spots/{spot_id}"
+  };
+
+  // リソース名。spot_id はサーバーが採番する整数を 10 進で表したもの。
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+  // ユーザー向けの表示名。
+  string display_name = 2;
+  // 分類と検索のための自由なラベル。
+  string tag = 3;
+  // スポットの中心。ポートの角柱の内側でなければならない。
+  Position center = 4 [(google.api.field_behavior) = REQUIRED];
+  // スポットの半径（メートル単位）。
+  double radius = 5 [(google.api.field_behavior) = REQUIRED];
+
+  // ライフサイクル。ActivateSpot・SuspendSpot・DecommissionSpot で変える。
+  PortLifecycleStatus status = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 直近のライフサイクルの遷移で渡された理由。
+  string status_reason = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 運営者が決めた動的状態。SetSpotOperationalStatus で変える。status が利用可能のときだけ意味を持つ。
+  PortOperationalStatus operational_status = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // 直近の動的状態の変更で渡された理由。
+  string operational_status_reason = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // リソースの作成日時。
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // リソースの最終更新日時。
+  google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
