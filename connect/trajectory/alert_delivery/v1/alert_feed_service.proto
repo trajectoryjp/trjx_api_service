@@ -45,7 +45,7 @@ message Alert {
   string alert_id = 1;
   // 始まった時刻。発生と判定した時刻。マイクロ秒より細かい部分は切り捨てて返す。
   google.protobuf.Timestamp started_at = 2;
-  // 最後のアラート状態の遷移。OCCURRED か SEVERITY_CHANGED なら続いていて、RESOLVED か TIMED_OUT なら終わっている。
+  // 最後のアラート状態の遷移。OCCURRED か SEVERITY_CHANGED なら続いていて、RESOLVED、TIMED_OUT、MONITORING_ENDED なら終わっている。
   AlertTransition last_transition = 3;
   // 最後の遷移を判定した時刻。終わっていれば、終わった時刻。マイクロ秒より細かい部分は切り捨てて返す。
   google.protobuf.Timestamp last_transition_at = 4;
@@ -88,6 +88,10 @@ message SearchAlertsRequest {
     ALERT_TYPE_UNSPECIFIED = 0;
     // 飛行計画エリア逸脱。
     ALERT_TYPE_FLIGHT_PLAN_AREA_DEVIATION = 1;
+    // 航路逸脱。
+    ALERT_TYPE_UASL_DEVIATION = 4;
+    // 飛行経路逸脱。
+    ALERT_TYPE_FLIGHT_ROUTE_DEVIATION = 5;
     // 対地・対障害物接近。
     ALERT_TYPE_OBSTACLE_PROXIMITY = 2;
     // 他機接近。
@@ -137,6 +141,6 @@ message Transition {
   AlertTransition transition = 1;
   // この遷移を判定した時刻。マイクロ秒より細かい部分は切り捨てて返す。
   google.protobuf.Timestamp occurred_at = 2;
-  // 遷移後の重大度。RESOLVED と TIMED_OUT では SEVERITY_UNSPECIFIED。
+  // 遷移後の重大度。RESOLVED、TIMED_OUT、MONITORING_ENDED では SEVERITY_UNSPECIFIED。
   Severity severity = 3;
 }

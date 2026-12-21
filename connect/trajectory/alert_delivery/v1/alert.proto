@@ -20,11 +20,13 @@ enum AlertTransition {
   ALERT_TRANSITION_RESOLVED = 3;
   // タイムアウト（テレメトリが途絶えたまま一定の時間が過ぎ、判定をやめた）。
   ALERT_TRANSITION_TIMED_OUT = 4;
+  // 監視の終了（条件に当たったまま、検知機能がその機体の監視を終えた。テレメトリの途絶で終えた場合は TIMED_OUT）。
+  ALERT_TRANSITION_MONITORING_ENDED = 5;
 }
 
 // 運航アラートの重大度。
 enum Severity {
-  // 未設定。運航アラートが終わった後（解消、タイムアウト後）の重大度は、この値になる。
+  // 未設定。運航アラートが終わった後（解消、タイムアウト、監視の終了後）の重大度は、この値になる。
   SEVERITY_UNSPECIFIED = 0;
   // 警告。
   SEVERITY_WARNING = 1;
@@ -47,13 +49,17 @@ message Observation {
 // 運航アラートの中身。遷移後の値が入る。
 message AlertContent {
   // 重大度。運航アラートが続いている間だけ入る
-  // (解消、タイムアウト後は入らない)
+  // (解消、タイムアウト、監視の終了後は入らない)
   Severity severity = 1;
 
   // アラート種別ごとの型。どれが入っているかがアラート種別を表す。運航アラートが続く間、種別は変わらない。
   oneof body {
     // 飛行計画エリア逸脱。
     FlightPlanAreaDeviation flight_plan_area_deviation = 20;
+    // 航路逸脱。
+    UaslDeviation uasl_deviation = 23;
+    // 飛行経路逸脱。
+    FlightRouteDeviation flight_route_deviation = 24;
     // 対地・対障害物接近。
     ObstacleProximity obstacle_proximity = 21;
     // 他機接近。
@@ -64,7 +70,8 @@ message AlertContent {
 // アラート種別ごとの型は、次の 2 つを持つ。
 //   何の運航アラートか:  機体など。その運航アラートが続く間、変わらない
 //   last_measurement:    検知機能が、その運航アラートについて最後に判定に使った測定。
-//                        発生、重大度の変化、解消では状態を変えた判定のもの、タイムアウトでは途絶える前の最後の判定のものになる
+//                        発生、重大度の変化、解消では状態を変えた判定のもの、タイムアウトでは途絶える前の最後の判定のもの、
+//                        監視の終了では監視を終える前の最後の判定のものになる
 
 // 飛行計画エリア逸脱。
 message FlightPlanAreaDeviation {
@@ -83,6 +90,48 @@ message FlightPlanAreaDeviation {
   string flight_plan_id = 2;
   // 最後の測定。
   Measurement last_measurement = 3;
+}
+
+// 航路逸脱。機体が、飛ぶ予定の航路の区画の外にいる。
+message UaslDeviation {
+  // 航路逸脱の測定。
+  message Measurement {
+    // 使ったテレメトリ。
+    Observation observation = 1;
+    // 検知機能が測った時刻。
+    google.protobuf.Timestamp measured_at = 2;
+    // 最後に到達した区画の境界からの 3D 距離。外側が正。
+    double distance_from_boundary_m = 3;
+  }
+  // 対象の機体。
+  Trajectory.Type.v1.Vehicle vehicle = 1;
+  // 飛行計画の ID。
+  string flight_plan_id = 2;
+  // 監視の開始で呼び出し側が指定した文字列。そのまま出力する。
+  string flight_route_id = 3;
+  // 最後の測定。
+  Measurement last_measurement = 4;
+}
+
+// 飛行経路逸脱。機体が、飛行経路（通過地点を順に結んだ線分）から離れている。
+message FlightRouteDeviation {
+  // 飛行経路逸脱の測定。
+  message Measurement {
+    // 使ったテレメトリ。
+    Observation observation = 1;
+    // 検知機能が測った時刻。
+    google.protobuf.Timestamp measured_at = 2;
+    // 飛行経路から重大の閾値の距離だけ離れた境界からの 3D 距離。外側が正。
+    double distance_from_boundary_m = 3;
+  }
+  // 対象の機体。
+  Trajectory.Type.v1.Vehicle vehicle = 1;
+  // 飛行計画の ID。
+  string flight_plan_id = 2;
+  // 監視の開始で呼び出し側が指定した文字列。そのまま出力する。
+  string flight_route_id = 3;
+  // 最後の測定。
+  Measurement last_measurement = 4;
 }
 
 // 対地・対障害物接近。
