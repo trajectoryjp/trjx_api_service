@@ -23,6 +23,7 @@ connect/
     ├── alert_delivery/v1/  # アラート配信
     ├── spatial_manager/v1/ # Spatial Manager
     ├── integrated_telemetry_log/v1/ # 統合テレメトリログ
+    ├── position_delivery/v1/ # 位置情報配信
     └── <サービス>/v1/
 ```
 
