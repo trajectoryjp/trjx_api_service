@@ -36,8 +36,25 @@ message UnregisteredUav {
 
 // 有人機。
 message MannedAircraft {
+  // 有人機の種別。
+  enum Type {
+    // 未指定。種別を入れない API の値。
+    TYPE_UNSPECIFIED = 0;
+    // ヘリコプター。
+    TYPE_HELICOPTER = 1;
+    // 飛行機。
+    TYPE_AIRPLANE = 2;
+    // アーバンエアモビリティ（UAM）。
+    TYPE_URBAN_AIR_MOBILITY = 3;
+    // そのほか。
+    TYPE_OTHER = 15;
+  }
   // 識別子。ICAO 24 bit アドレス、hex 6 桁、大文字。
   string icao_address = 1;
+  // 種別。識別には使わない。値を持っている API だけが入れる。入れないときは UNSPECIFIED。
+  Type type = 2;
+  // ADS-B の flight（コールサイン。便名か登録記号）。識別には使わない。値を持っている API だけが入れる。
+  optional string callsign = 3;
 }
 
 // シミュレータ機体（SITL、HITL）。実際には飛んでいないので、実機とは別の型にする。
