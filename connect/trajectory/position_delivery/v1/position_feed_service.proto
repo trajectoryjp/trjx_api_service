@@ -1,0 +1,123 @@
+// 機体の現在の位置を受け取るための API。
+syntax = "proto3";
+
+package Trajectory.PositionDelivery.v1;
+
+import "google/protobuf/timestamp.proto";
+import "trajectory/type/v1/vehicle.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/position_delivery/v1;position_deliveryv1";
+
+// 機体の現在の位置を受信側に渡すサービス。
+service PositionFeedService {
+  // 機体の現在の位置をサブスクライブする。
+  // initial_positions_sent より前に届くのは position だけである。サブスクライブした時点で保持していた各機体について、position が少なくとも 1 件届く（送り出す前に位置が届かなくなった機体を除く）。
+  // 配信サービスの起動の直後と、その間に上流との接続が切断されたときは、一覧がそろうまで initial_positions_sent を送るのを待つ。その間も position は届く。
+  // initial_positions_sent が届くまでの時間に上限は無い。届くまでは、手元の位置を消さない。届かないことを理由に、サブスクライブし直さない。
+  // その後は、位置を受けるたびに position が、機体の位置が届かなくなるたびに position_ended が届く（読むのが遅い場合を除く）。
+  // 受信側は届いた順に処理する。
+  // 受信側が読むのが遅いと、同じ機体のまだ送っていないメッセージは、多くても position_ended 1 件とその後の position 1 件にまとまる。
+  // まったく読まない状態が続くと、RESOURCE_EXHAUSTED で終わる。
+  // サブスクリプションがエラーで終わったら、INVALID_ARGUMENT を除き、受信側はサブスクライブし直す。
+  //
+  // エラー
+  //   INVALID_ARGUMENT  filter が未設定か、vehicles の指定が正しくない
+  //   RESOURCE_EXHAUSTED  受信側がまったく読まない状態が続いた
+  //   UNAVAILABLE       配信サービスが止まる
+  rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
+}
+
+// Subscribe の要求。
+message SubscribeRequest {
+  // 全機体。
+  message AllVehicles {}
+  // 指定した機体だけ。
+  message VehicleList {
+    // 受け取る機体の識別子。1 件以上。
+    repeated Trajectory.Type.v1.VehicleId vehicles = 1;
+  }
+  // 受け取る機体の絞り込み。どれか 1 つを入れる。
+  oneof filter {
+    // 全機体。
+    AllVehicles all = 1;
+    // 指定した機体だけ。
+    VehicleList vehicles = 2;
+  }
+}
+
+// Subscribe のストリームに流れるメッセージ。
+message SubscribeResponse {
+  // サブスクライブした時点の現在の位置を送り終えたことを知らせるメッセージ。中身は無い。
+  message InitialPositionsSent {}
+  // どれか 1 つが入る。受信側は知らないものを無視する。
+  oneof message {
+    // 機体の現在の位置。同じ機体の前の位置を置き換える。同じ機体かどうかは、型と識別子だけで比べる。
+    VehiclePosition position = 1;
+    // この機体の位置が届かなくなった。位置がまた届くようになれば、position が届く。
+    PositionEnded position_ended = 2;
+    // サブスクライブした時点の現在の位置を送り終えた。1 回だけ届く。
+    // サブスクライブした時点の一覧に、ほかの機体の位置は無い。これより前に position が届かなかった機体の位置が手元に残っていれば消す。
+    InitialPositionsSent initial_positions_sent = 3;
+  }
+}
+
+// 機体の現在の位置。
+message VehiclePosition {
+  // 機体の情報。
+  Trajectory.Type.v1.Vehicle vehicle = 1;
+  // 機体か受信機が位置を観測した時刻。
+  google.protobuf.Timestamp observed_at = 2;
+  // 位置。
+  Position position = 3;
+  // 機体が属する組織の ID。TRJX 管理機体とシミュレータ機体なら入る。
+  optional string organization_id = 4;
+}
+
+// 機体の位置が届かなくなったこと。
+message PositionEnded {
+  // どの機体か。型と識別子だけで照合する。型と識別子だけが入る。
+  Trajectory.Type.v1.Vehicle vehicle = 1;
+
+  // 位置が届かなくなった理由。受信側は、知らない値を POSITION_END_REASON_TIMED_OUT と同じに扱う。
+  PositionEndReason reason = 2;
+}
+
+// 機体の位置が届かなくなった理由。
+enum PositionEndReason {
+  // 未指定。使わない。
+  POSITION_END_REASON_UNSPECIFIED = 0;
+
+  // 位置が一定の時間届かなかった。着陸、通信の途絶、受信機の範囲の外のどれかは確かめていない。
+  POSITION_END_REASON_TIMED_OUT = 1;
+
+  // 運航の終了が知らされている機体の位置が、一定の時間届かなかった。
+  POSITION_END_REASON_FLIGHT_ENDED = 2;
+}
+
+// 高度の基準。
+enum AltitudeReference {
+  // 未指定。高度がないときの値。
+  ALTITUDE_REFERENCE_UNSPECIFIED = 0;
+  // 標高（MSL）。
+  ALTITUDE_REFERENCE_MSL = 1;
+}
+
+// 位置。
+message Position {
+  // 緯度。WGS84、度。
+  double latitude = 1;
+  // 経度。WGS84、度。
+  double longitude = 2;
+  // 高度。m。
+  optional float altitude = 3;
+  // 高度の基準。高度がなければ UNSPECIFIED。
+  AltitudeReference altitude_reference = 4;
+  // 機首方位。北 0 度、真北基準。
+  optional float heading_deg = 5;
+  // 対地速度。m/s。
+  optional float ground_speed_mps = 6;
+  // 垂直速度。m/s。上が正。
+  optional float vertical_speed_mps = 7;
+  // 進行方向。北 0 度、真北基準。機首方位とは別。
+  optional float track_deg = 8;
+}
