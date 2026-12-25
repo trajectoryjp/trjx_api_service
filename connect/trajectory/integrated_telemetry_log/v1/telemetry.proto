@@ -1,0 +1,110 @@
+// 統合テレメトリログが返すテレメトリ。
+// 保存してある記録を読めるように、項目と種類は足すだけにし、名前の変更と削除はしない。
+syntax = "proto3";
+
+package Trajectory.IntegratedTelemetryLog.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/integrated_telemetry_log/v1;integrated_telemetry_logv1";
+
+// テレメトリ 1 件。
+message Telemetry {
+  // 機体。種類ごとの型のどれか 1 つが入る。
+  oneof vehicle {
+    // 登録記号を発信しているドローン。
+    Uav uav = 1;
+    // 登録記号を発信していないドローン。
+    UnregisteredUav unregistered_uav = 2;
+    // 有人機。
+    MannedAircraft manned_aircraft = 3;
+    // シミュレータ機体。
+    SimulatorUav simulator_uav = 4;
+  }
+  // 観測時刻。機体か受信機が位置を観測した時刻。
+  google.protobuf.Timestamp observed_at = 5;
+  // 統合時刻。テレメトリを配信するときに付けた時刻。
+  google.protobuf.Timestamp integrated_at = 6;
+  // テレメトリの中身。種類ごとの型のどれか 1 つが入る。種類は増えることがある。
+  oneof body {
+    // 位置。
+    Position position = 20;
+  }
+}
+
+// 登録記号を発信しているドローン。TRJX 管理機体もここに入る。シミュレータ機体は入らない（SimulatorUav）。
+message Uav {
+  // 識別子。無人航空機の登録記号。先頭の「JA.」と空白を除き大文字。
+  string registration_id = 1;
+  // TRJX の機体 ID。TRJX 管理機体なら入る。
+  optional string uav_id = 2;
+  // 組織 ID。TRJX 管理機体なら入る。
+  optional string organization_id = 3;
+}
+
+// 登録記号を発信していないドローン。
+message UnregisteredUav {
+  // 識別子。Remote ID の製造番号（UAS ID type 1）。空白を除き大文字。
+  string serial_number = 1;
+}
+
+// シミュレータ機体（SITL、HITL）。実際には飛んでいないので、実機とは別の型にする。
+message SimulatorUav {
+  // 識別子。TRJX の機体 ID。
+  string uav_id = 1;
+  // 登録記号。機体に登録記号があれば入る。識別には使わない。
+  optional string registration_id = 2;
+  // 組織 ID。
+  string organization_id = 3;
+}
+
+// 有人機（ADS-B を出すヘリコプターなど）。
+message MannedAircraft {
+  // 有人機の種別。
+  enum Type {
+    // 未指定。
+    TYPE_UNSPECIFIED = 0;
+    // ヘリコプター。
+    TYPE_HELICOPTER = 1;
+    // 飛行機。
+    TYPE_AIRPLANE = 2;
+    // 空飛ぶクルマ。
+    TYPE_URBAN_AIR_MOBILITY = 3;
+    // そのほか。
+    TYPE_OTHER = 15;
+  }
+  // 識別子。ICAO 24 bit アドレス、hex 6 桁、大文字。
+  string icao_address = 1;
+  // 種別。送信元の値から付ける。
+  Type type = 2;
+  // ADS-B の flight（コールサイン。便名か登録記号）。
+  optional string callsign = 3;
+}
+
+// 高度の基準。
+enum AltitudeReference {
+  // 未指定。高度が無いときもこの値になる。
+  ALTITUDE_REFERENCE_UNSPECIFIED = 0;
+  // 標高（MSL）。
+  ALTITUDE_REFERENCE_MSL = 1;
+}
+
+// 位置。
+message Position {
+  // 緯度。WGS84、度。
+  double latitude = 1;
+  // 経度。WGS84、度。
+  double longitude = 2;
+  // 高度。m。
+  optional float altitude = 3;
+  // 高度の基準。送信元の項目から付ける。
+  AltitudeReference altitude_reference = 4;
+  // 機首方位。北 0 度、真北基準。
+  optional float heading_deg = 5;
+  // 対地速度。m/s。
+  optional float ground_speed_mps = 6;
+  // 垂直速度。m/s。上が正。
+  optional float vertical_speed_mps = 7;
+  // 進行方向。北 0 度、真北基準。機首方位とは別。
+  optional float track_deg = 8;
+}

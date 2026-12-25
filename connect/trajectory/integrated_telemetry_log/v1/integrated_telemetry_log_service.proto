@@ -1,0 +1,61 @@
+// 過去のテレメトリを取得する API。
+syntax = "proto3";
+
+package Trajectory.IntegratedTelemetryLog.v1;
+
+import "google/protobuf/timestamp.proto";
+import "trajectory/integrated_telemetry_log/v1/telemetry.proto";
+import "trajectory/type/v1/vehicle.proto";
+
+option go_package = "github.com/trajectoryjp/trjx_api_service/connect/trajectory/integrated_telemetry_log/v1;integrated_telemetry_logv1";
+
+// テレメトリの記録（統合テレメトリログ）を読み出すサービス。
+service IntegratedTelemetryLogService {
+  // 機体と観測時刻の範囲を指定して、テレメトリを観測時刻の順に返す。
+  //
+  // 次の 4 つをすべて満たすテレメトリを返す。間引きも補完もせず、重複も除かない。
+  //   - observed_at が範囲に入る
+  //   - 機体が target に一致する
+  //   - integrated_at が observed_at より 5 分を超えて後でない
+  //   - observed_at が integrated_at より 1 分を超えて後でない
+  // 同じ範囲を 1 回で読んでも、重ならない区間に分けて読んでも、返る集合は同じである。
+  //
+  // 応答は observed_at の昇順に並ぶ。observed_at が同じものは integrated_at の昇順に並ぶ。
+  // この順は stream の全体を通して成り立つ。範囲にテレメトリが 1 件も無ければ、応答を 1 つも送らずに正常に終了する。
+  //
+  // まだ記録に書き出されていない分は返らない。同じ範囲の結果は、後から増えることがある。
+  // stream がエラーで終了したときは、その呼び出しで受け取った分を破棄する。途中から再開する手段は無い。
+  //
+  // エラー
+  //   INVALID_ARGUMENT  受け付けない指定。ReadTelemetryRequest の各項目の説明にある
+  //   UNAVAILABLE       記録を読めなかった。同じ要求をやり直せる
+  //   INTERNAL          記録の行をテレメトリに直せなかった。やり直しても同じ結果になる
+  rpc ReadTelemetry(ReadTelemetryRequest) returns (stream ReadTelemetryResponse);
+}
+
+// ReadTelemetry の要求。
+message ReadTelemetryRequest {
+  // 読み出す機体。どちらか 1 つを設定する。未設定なら INVALID_ARGUMENT。
+  oneof target {
+    // 全機体。
+    AllVehicles all = 1;
+    // 1 機。機体の種類と識別子で照合する。uav_registration_id は Uav だけに一致し、
+    // 同じ登録記号を持つ SimulatorUav には一致しない。
+    // 識別子は、Telemetry の機体が持つ形のまま指定する。未設定、空、形から外れた識別子は INVALID_ARGUMENT。
+    Trajectory.Type.v1.VehicleId vehicle = 2;
+  }
+  // 観測時刻の範囲の開始。含む。未設定か、Timestamp として範囲の外なら INVALID_ARGUMENT。
+  google.protobuf.Timestamp observed_start = 3;
+  // 観測時刻の範囲の終了。含まない。未設定か、Timestamp として範囲の外か、observed_start 以前なら INVALID_ARGUMENT。
+  // 範囲の長さの上限は、all を指定したときは 1 時間、1 機を指定したときは 24 時間である。超えると INVALID_ARGUMENT。
+  google.protobuf.Timestamp observed_end = 4;
+}
+
+// 全機体の指定。
+message AllVehicles {}
+
+// ReadTelemetry の応答。stream の 1 メッセージに、テレメトリが 1 件入る。
+message ReadTelemetryResponse {
+  // テレメトリ。必ず入る。
+  Telemetry telemetry = 1;
+}
